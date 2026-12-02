@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_97 -->
+  <!-- Versão: simulador_consolidacao_debito_v_98 -->
 
   <style>
     :root {
@@ -2653,7 +2653,7 @@
           texto += parte;
           fimAnterior = item.x + Number(item.w || 0);
         });
-        return { pagina: grupo.pagina, y: grupo.y, text: limparTextoPDF(texto) };
+        return { pagina: grupo.pagina, y: grupo.y, text: limparTextoPDF(texto), items: grupo.items };
       }).filter(l => l.text);
     }
 
@@ -2771,12 +2771,71 @@
       return m ? m[1] : '';
     }
 
+    function extrairIndicesCorrecaoDoAnexo(linhas) {
+      const inicio = linhas.findIndex(linha => /^Anexo\s*[-–]\s*Composição do Débito/i.test(linha.text));
+      if (inicio < 0) return null;
+      const anexo = linhas.slice(inicio + 1);
+      const cabecalho = anexo.find(linha => linha.items?.some(item => /^UFIR$/i.test(item.str.trim())) &&
+        linha.items.some(item => /^IPCA[-‐–]E$/i.test(item.str.trim())));
+      if (!cabecalho) return null;
+      const principal = anexo.find(linha => linha.pagina >= cabecalho.pagina && /^Valor principal\b/i.test(linha.text));
+      if (!principal?.items) return null;
+
+      const linhasPagina = anexo.filter(linha => linha.pagina === principal.pagina);
+      const antesDoPrincipal = linhasPagina.filter(linha => linha.y > principal.y);
+      const subcabecalho = antesDoPrincipal.find(linha => linha.items?.some(item => /^Componente$/i.test(item.str.trim())));
+      const centro = item => item.x + item.w / 2;
+      const percentuais = subcabecalho?.items.filter(item => item.str.trim() === '%') || [];
+      const datas = subcabecalho?.items.filter(item => /^Data$/i.test(item.str.trim())) || [];
+      const saldo = antesDoPrincipal.flatMap(linha => linha.items || []).find(item => /^Saldo$/i.test(item.str.trim()));
+      if (percentuais.length < 2 || datas.length < 2 || !saldo) return null;
+
+      const total = linhasPagina.find(linha => linha.y < principal.y && /^TOTAL\b/i.test(linha.text));
+      const proximo = linhasPagina.find(linha => linha.y < principal.y && /^(Valor|TOTAL)\b/i.test(linha.text));
+      const limiteInferior = proximo ? (proximo.y + principal.y) / 2 : principal.y - 10;
+      const linhasPrincipal = linhasPagina.filter(linha => linha.y <= principal.y + 10 && linha.y > limiteInferior);
+      const detalhes = {};
+      for (const [i, indice] of ['ufir','ipca'].entries()) {
+        const colunaPercentual = centro(percentuais[i]);
+        const limiteDireito = i === 0 ? centro(percentuais[1]) - 9 : saldo.x - 7;
+        const limiteData = centro(datas[i]) - 13;
+        const itens = lista => (lista || []).filter(item =>
+          centro(item) >= colunaPercentual - 9 && centro(item) < limiteDireito);
+        const numeros = lista => itens(lista).filter(item => centro(item) < limiteData &&
+          /^[\d.]+,\d+\s*%?$/.test(item.str.trim()));
+        const [taxa, valor] = numeros(principal.items);
+        if (!taxa || !valor) continue;
+        const periodo = linhasPrincipal.flatMap(linha => itens(linha.items))
+          .flatMap(item => item.str.match(/\d{2}\/\d{2}\/\d{4}/g) || []);
+        const valorTotal = numeros(total?.items)[0];
+        detalhes[indice] = {
+          inicio: periodo[0] || '', fim: periodo[1] || '',
+          percentual: parseNumeroFlexivel(taxa.str),
+          valor: parseNumeroFlexivel((valorTotal || valor).str)
+        };
+      }
+      return Object.keys(detalhes).length ? detalhes : null;
+    }
+
+    function criteriosCorrecaoDaMemoria(dados) {
+      const criterios = novosCriteriosComplementares();
+      criterios.ipca.sicafi = Number(dados.percentualCorrecaoMonetaria || 0);
+      for (const indice of ['ufir','ipca']) {
+        const importado = dados.indicesCorrecao?.[indice];
+        if (!importado) continue;
+        Object.assign(criterios[indice], {
+          inicio: importado.inicio, fim: importado.fim, memoria: importado
+        });
+      }
+      return criterios;
+    }
+
     function parseMemoriaSimples(modelo, tipoEsperado) {
       validarTipoMemoriaPDF(tipoEsperado, modelo.detectedType);
       const linhas = modelo.linhas || [];
       const periodoMulta = extrairPeriodoPorLinha(linhas, /\(\+\)\s*Multa/i);
       const periodoSelic = extrairPeriodoPorLinha(linhas, /\(\+\)\s*SELIC/i);
-      const periodoCorrecao = extrairPeriodoPorLinha(linhas, /\(\+\)\s*Correção Monetária/i);
+      const indicesCorrecao = extrairIndicesCorrecaoDoAnexo(linhas);
       return {
         numeroDebito: extrairNumeroDebito(modelo.fullText),
         dataConsolidacao: extrairDataConsolidacao(linhas),
@@ -2784,8 +2843,7 @@
         dataFimMulta: periodoMulta.fim,
         dataInicioSelic: periodoSelic.inicio,
         dataFimSelic: periodoSelic.fim,
-        dataInicioCorrecaoMonetaria: periodoCorrecao.inicio,
-        dataFimCorrecaoMonetaria: periodoCorrecao.fim,
+        indicesCorrecao,
         valorPrincipal: extrairValorPorLinha(linhas, /^Valor Principal\b/i),
         somatorioAmortizacao: extrairValorPorLinha(linhas, /\(-\)\s*Somatório da amortização/i),
         valorPosAmortizacao: 0,
@@ -2815,10 +2873,7 @@
 
     function aplicarDadosMemoriaSimples(dados) {
       rascunhosCriteriosInline.delete('principal-simples');
-      criteriosPrincipalSimples = novosCriteriosComplementares();
-      criteriosPrincipalSimples.ipca.sicafi = Number(dados.percentualCorrecaoMonetaria || 0);
-      criteriosPrincipalSimples.ipca.inicio = dados.dataInicioCorrecaoMonetaria || '';
-      criteriosPrincipalSimples.ipca.fim = dados.dataFimCorrecaoMonetaria || '';
+      criteriosPrincipalSimples = criteriosCorrecaoDaMemoria(dados);
       atualizarPainelPrincipalCriterios('simples');
       document.getElementById('numeroDebito').value = onlyDigits(dados.numeroDebito || '');
       definirDataConsolidacao('principal', dados.dataConsolidacao || '');
@@ -4466,8 +4521,8 @@
     /* Índices históricos judiciais opcionais; usados somente quando ativados. */
     function novosCriteriosComplementares() {
       return {
-        ufir: { inicio:'', fim:'', manual:0, automatico:0 },
-        ipca: { modo:'sicafi', inicio:'', fim:'', sicafi:0, manual:0, automatico:0 },
+        ufir: { inicio:'', fim:'', manual:0, automatico:0, memoria:null },
+        ipca: { modo:'sicafi', inicio:'', fim:'', sicafi:0, manual:0, automatico:0, memoria:null },
         poupanca: { ativa:false, modo:'automatico', inicio:'', fim:'', manual:null, automatico:0 },
         selic: { metodo:'usual', inicio:'', fim:'', exclusiva:0, previa:0, incorporarPoupanca:false }
       };
@@ -4705,6 +4760,7 @@
         d.innerHTML = html;
         for (const input of d.querySelectorAll('input[type="text"][data-criterio]')) {
           input.dataset.criterioUltimoEnvio = input.value;
+          if (input.classList.contains('campo-data-encargo') && !input.readOnly) bindDateInput(input);
         }
         return d;
       };
@@ -4755,12 +4811,14 @@
         };
         linha(descricao, 'rotulo-subcampo').textContent = '(+)'+rotulo;
         const pct = linha(colunaPercentual);
-        pct.appendChild(montar(campo(indice+'.inicio', sicafi ? '' : dados.inicio, 'De:', sicafi)+
-          campo(indice+'.fim', sicafi ? '' : dados.fim, 'até', sicafi)+
-          (sicafi ? '<span>–</span>' : percentual(indice, taxaIndiceCorrecao(c, indice), c.ipca.modo === 'manual'))));
+        const exibido = sicafi ? dados.memoria : dados;
+        const taxa = sicafi ? dados.memoria?.percentual : taxaIndiceCorrecao(c, indice);
+        pct.appendChild(montar(campo(indice+'.inicio', exibido?.inicio || '', 'De:', sicafi)+
+          campo(indice+'.fim', exibido?.fim || '', 'até', sicafi)+
+          percentual(indice, taxa, c.ipca.modo === 'manual')));
         const valor = linha(valores);
         valor.dataset.valorIndiceCorrecao = indice;
-        valor.textContent = '–';
+        valor.textContent = sicafi && dados.memoria ? numeroParaMoeda(dados.memoria.valor) : '–';
       }
       const aplicado = criterioPorBloco(bloco);
       const estadoAcumulado = bloco === 'principal-acumulado' ? dadosTcfaAcumulado : simulacoesAdicionais[Number(bloco)];
@@ -4849,9 +4907,6 @@
           throw new Error('O período dos juros da poupança coincide com a SELIC exclusiva. Ajuste as datas para evitar duplicidade.');
       }
       if (c.ipca.modo === 'automatico') {
-        if (![c.ufir, c.ipca].some(indice => indice.inicio || indice.fim)) {
-          throw new Error('Informe o período da UFIR ou do IPCA-E.');
-        }
         if (c.ufir.fim && c.ipca.inicio && parseDataPtBr(c.ufir.fim) &&
             parseDataPtBr(c.ipca.inicio) && compararDatasPtBr(c.ufir.fim, c.ipca.inicio) > 0) {
           throw new Error('O período da UFIR deve terminar até o início do IPCA-E.');
@@ -4859,8 +4914,9 @@
         for (const [indice, nome] of [['ufir','UFIR'], ['ipca','IPCA-E']]) {
           const dados = c[indice];
           if (dados.inicio || dados.fim) {
-            competenciaDataJudicial(dados.inicio);
-            competenciaDataJudicial(dados.fim);
+            if (!dados.inicio || !dados.fim) {
+              throw new Error(`Informe a data ${dados.inicio ? 'final' : 'inicial'} de ${nome}.`);
+            }
             dados.automatico = percentualIndicePeriodo(dados.inicio, dados.fim, await carregarTabelaJudicial(indice), nome);
           } else dados.automatico = 0;
         }
@@ -5065,13 +5121,7 @@
       },true);
       document.addEventListener('focusin',event=>{
         const el=event.target;
-        if(!el?.dataset?.criterioCampo || el.type!=='text')return;
-        if(/\.(inicio|fim)$/.test(el.dataset.criterioCampo))prepararEdicaoParcialData(el);
-        else if(/\.manual$/.test(el.dataset.criterioCampo))el.select();
-      });
-      document.addEventListener('input',event=>{
-        const el=event.target;
-        if(el?.dataset?.criterioCampo && /\.(inicio|fim)$/.test(el.dataset.criterioCampo))maskDateDdMmYyyyRealtime(el);
+        if(el?.dataset?.criterioCampo && el.type==='text' && /\.manual$/.test(el.dataset.criterioCampo))el.select();
       });
     }
 
@@ -6543,6 +6593,25 @@
       campos.dataFimSelic = memoria.dataFimSelic || campos.dataFimSelic;
       // Correção e encargos são recalculados, nunca copiados monetariamente do PDF novo.
       campos.modoCorrecaoMonetaria = 'percentual';
+      if (memoria.indicesCorrecao) {
+        const importados = criteriosCorrecaoDaMemoria(memoria);
+        const criterios = criteriosComplementaresNormalizados(campos.criteriosComplementares);
+        criterios.ipca = importados.ipca;
+        criterios.ufir = importados.ufir;
+        campos.criteriosComplementares = criterios;
+        campos.percentualCorrecaoMonetaria = ['ufir','ipca'].reduce((soma, indice) =>
+          soma + (memoria.indicesCorrecao[indice]?.percentual || 0), 0);
+        const base = calcularCamposSimples(campos).saldoParcial;
+        for (const indice of ['ufir','ipca']) {
+          const item = criterios[indice].memoria;
+          if (item) criterios[indice].memoria = {...item, valor:roundMoneyValue(base * item.percentual / 100)};
+        }
+        campos.correcaoMonetaria = roundMoneyValue(['ufir','ipca'].reduce((soma, indice) =>
+          soma + (criterios[indice].memoria?.valor || 0), 0));
+        if (base) campos.percentualCorrecaoMonetaria = campos.correcaoMonetaria / base * 100;
+        criterios.ipca.sicafi = campos.percentualCorrecaoMonetaria;
+        campos.modoCorrecaoMonetaria = 'preservar';
+      }
       const nova = dadosPdfDeCamposSimples(campos);
       // Períodos ausentes no PDF são herdados; os expressos no próprio PDF
       // permanecem independentes, até que o usuário os altere.
@@ -8380,12 +8449,15 @@
 
           [['ufir','UFIR'], ['ipca','IPCA-E']].forEach(([indice, nome], i) => {
             const yIndice = y - 22 - 11 * i;
-            const {inicio, fim} = criterios?.[indice] || {};
-            const taxa = numeroPercentualJudicial4(taxaIndiceCorrecao(criterios, indice));
-            const texto = !discriminada ? '-' : inicio && fim ? `De: ${inicio} até ${fim}: ${taxa}` : taxa;
+            const item = discriminada ? criterios?.[indice] : criterios?.[indice]?.memoria;
+            const {inicio, fim} = item || {};
+            const taxa = discriminada ? numeroPercentualJudicial4(taxaIndiceCorrecao(criterios, indice))
+              : item ? numeroParaPercentual(item.percentual) : '-';
+            const texto = inicio && fim ? `De: ${inicio} até ${fim}: ${taxa}` : taxa;
+            const valor = discriminada ? valores[indice] : item?.valor;
             addText('(+)'+nome, xDescricao + 10, yIndice, 7, 'left', colunas[0] - 20, false);
             addText(texto, xPercentual + 5, yIndice, 7.4, 'center', colunas[1] - 10, false);
-            addText(discriminada ? numeroParaMoeda(valores[indice]) : '-', xValor + 5, yIndice, 7.4, 'right', colunas[2] - 10, false);
+            addText(valor == null ? '-' : numeroParaMoeda(valor), xValor + 5, yIndice, 7.4, 'right', colunas[2] - 10, false);
           });
           addText('(+)Valor da Correção Monetária', xDescricao + margemSubcampo + 4, ySubcampo1, 7, 'left', colunas[0] - ((margemSubcampo * 2) + 8), false);
           addText(linhaCorrecao?.valor || '0,00', xValor + 5, ySubcampo1, 7.4, 'right', colunas[2] - 10, false);
