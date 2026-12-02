@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_94 -->
+  <!-- Versão: simulador_consolidacao_debito_v_95 -->
 
   <style>
     :root {
@@ -2320,7 +2320,7 @@
         !input.closest('.bloco-atualizacao') &&
         !input.classList.contains('campo-data') &&
         !input.classList.contains('campo-data-encargo') &&
-        !input.classList.contains('campo-composicao-percentual') &&
+        !input.classList.contains('campo-composicao-percentual') && input.id !== 'acumPercentualEncargos' &&
         !entradasPrincipaisAutorizadas.has(input);
     }
 
@@ -2923,6 +2923,8 @@
       });
       if (!rows.length) throw new Error('Não foi possível ler a composição do débito no PDF carregado.');
       const dataConsolidacao = extrairDataConsolidacao(linhas) || (modelo.fullText.match(/Composição do débito\s*-\s*Acumulação em:\s*(\d{2}\/\d{2}\/\d{4})/i)?.[1] || '');
+      const percentualEncargos = extrairPercentualPorLinha(linhas, /\(\+\)\s*Encargos Legais/i);
+      rows.forEach(row => { row.encargosPct = percentualEncargos; });
       return {
         numeroDebito: extrairNumeroDebito(modelo.fullText),
         dataConsolidacao,
@@ -2945,7 +2947,7 @@
         valorJuros: extrairValorPorLinha(linhas, /\(\+\)\s*Juros/i),
         valorSelic: extrairValorPorLinha(linhas, /\(\+\)\s*SELIC/i),
         totalParcial: extrairValorPorLinha(linhas, /\(=\)\s*Total Parcial/i),
-        percentualEncargos: extrairPercentualPorLinha(linhas, /\(\+\)\s*Encargos Legais/i) || 20,
+        percentualEncargos,
         valorEncargos: extrairValorPorLinha(linhas, /\(\+\)\s*Encargos Legais/i),
         valorConsolidado: extrairValorPorLinha(linhas, /\(=\)\s*Valor Consolidado/i)
       };
@@ -3234,6 +3236,44 @@
       }
     }
 
+    function aplicarEncargosNaComposicao(rows, percentual) {
+      for (const row of rows) {
+        row.encargosPct = percentual;
+        const parcial = roundMoneyValue(row.saldoAtualizado + row.multaValor + row.jurosValor +
+          Number(row.valorPoupanca || 0) + row.selicValor);
+        row.encargosValor = roundMoneyValue(parcial * percentual / 100);
+        row.valorConsolidado = roundMoneyValue(parcial + row.encargosValor);
+      }
+      return somarRowsComposicao(rows, false);
+    }
+
+    async function alterarEncargosPrincipalAcumulado(input) {
+      const estado = dadosTcfaAcumulado;
+      if (!estado) return;
+      const percentual = parseNumeroFlexivel(input.value);
+      if (percentual === estado.percentualEncargos || !await solicitarAlteracaoDeDadosAnteriores(-1)) {
+        input.value = formatarPctNumero(estado.percentualEncargos);
+        return;
+      }
+      estado.percentualEncargos = percentual;
+      const total = aplicarEncargosNaComposicao(estado.rows, percentual);
+      if (estado.totaisComposicao) {
+        estado.totaisComposicao.encargosValor = total.encargosValor;
+        estado.totaisComposicao.valorConsolidado = total.valorConsolidado;
+      }
+      const original = estado._copiaOriginalJudicial;
+      if (original) {
+        const totalOriginal = aplicarEncargosNaComposicao(original.rows, percentual);
+        original.total.encargosValor = totalOriginal.encargosValor;
+        original.total.valorConsolidado = totalOriginal.valorConsolidado;
+      }
+      estado.valorEncargos = total.encargosValor;
+      estado.valorConsolidado = roundMoneyValue(estado.totalParcial + total.encargosValor);
+      preservarFocoDosCriterios(renderizarTcfaAcumulado);
+      marcarMemoriaPDFAlterada();
+      await reprocessarFuturasEmSequencia(-1);
+    }
+
     function recalcularLinhaComposicao(row) {
       const baseSaldo = roundMoneyValue((row.saldo || 0) - (row.compensacaoRegular || 0) - (row.compensacaoManual || 0));
       row.correcaoValor = roundMoneyValue(baseSaldo * (row.correcaoPct || 0) / 100);
@@ -3333,7 +3373,7 @@
         <td>${numeroParaMoeda(total.jurosValor)}</td>
         <td></td>
         <td>${numeroParaMoeda(total.selicValor)}</td>
-        <td></td>
+        <td class="celula-editavel-composicao"><input class="campo-composicao-percentual" data-campo="encargosPct" aria-label="Percentual de Encargo Legal da composição" value="${formatarPctNumero(dadosTcfaAcumulado.percentualEncargos)}"></td>
         <td>${numeroParaMoeda(total.encargosValor)}</td>
         <td>${numeroParaMoeda(total.valorConsolidado)}</td>
       `;
@@ -3384,6 +3424,7 @@
           if (input.readOnly) return;
           const idx = Number(input.dataset.idx);
           const campo = input.dataset.campo;
+          if (campo === 'encargosPct') return alterarEncargosPrincipalAcumulado(input);
           if (dadosTcfaAcumulado?.rows?.[idx] && campo) {
             const valorInformado = parseNumeroFlexivel(input.value);
             const valorAnterior = Number(dadosTcfaAcumulado.rows[idx][campo] || 0);
@@ -3444,6 +3485,12 @@
       document.querySelectorAll('.campo-percentual-acum').forEach(input => {
         if (input.dataset.percentBound === '1') return;
         input.dataset.percentBound = '1';
+        if (input.id === 'acumPercentualEncargos') {
+          input.addEventListener('focus', () => input.select());
+          input.addEventListener('input', () => { input.value = input.value.replace(/[^0-9,.%]/g, ''); });
+          input.addEventListener('blur', () => alterarEncargosPrincipalAcumulado(input));
+          return;
+        }
         input.addEventListener('focus', () => {
           input.dataset.valorNoFoco = String(parseNumeroFlexivel(input.value));
           setTimeout(() => { if (!confirmacaoConsolidacaoAberta && document.activeElement === input) input.select(); }, 0);
@@ -3503,8 +3550,7 @@
       const selic = total.selicValor;
       const jurosPoupanca = Number(total.valorPoupanca || 0);
       const totalParcial = roundMoneyValue(saldoAtualizado + multa + juros + jurosPoupanca + selic);
-      const pctEncargos = percentualParaFracao(valorCampo('acumPercentualEncargos'));
-      const encargos = roundMoneyValue(totalParcial * pctEncargos);
+      const encargos = total.encargosValor;
       const valorConsolidado = roundMoneyValue(totalParcial + encargos);
 
       setValor('acumValorPrincipal', valorPrincipal);
@@ -5572,6 +5618,7 @@
       destino.modoSelicAcumulado = origem.modoSelicAcumulado || destino.modoSelicAcumulado;
       destino.modoSapiensAtualizacao = origem.modoSapiensAtualizacao || destino.modoSapiensAtualizacao;
       destino.modoCorrecaoMonetariaAtualizacao = origem.modoCorrecaoMonetariaAtualizacao || destino.modoCorrecaoMonetariaAtualizacao;
+      if (origem._encargosEditadosNestaEtapa) destino._encargosEditadosNestaEtapa = true;
       destino._alteracoesMonetariasLocais = { ...(origem._alteracoesMonetariasLocais || {}) };
       destino._datasEncargoHerdadas = { ...(origem._datasEncargoHerdadas || {}) };
       if (origem.criteriosComplementares) destino.criteriosComplementares = criteriosComplementaresNormalizados(origem.criteriosComplementares);
@@ -5992,7 +6039,7 @@
       const criterioJudicial = estado.criteriosComplementares || null;
       const baseSelicJudicial = roundMoneyValue(saldoAtualizado + poupanca);
       const totalParcial = Number(estado.totalParcial ?? roundMoneyValue(saldoAtualizado + multa + juros + poupanca + selic));
-      const pctEncargos = Number(estado.percentualEncargos ?? 20);
+      const pctEncargos = Number(estado.percentualEncargos ?? 0);
       const encargos = Number(estado.valorEncargos ?? roundMoneyValue(totalParcial * pctEncargos / 100));
       const consolidado = Number(estado.valorConsolidado ?? roundMoneyValue(totalParcial + encargos));
       return {
@@ -6322,8 +6369,8 @@
         const correcao = total.correcaoValor;
         const saldoAtualizado = roundMoneyValue(saldoParcial - sapiens + correcao);
         const totalParcial = roundMoneyValue(saldoAtualizado + total.multaValor + total.jurosValor + total.selicValor);
-        const pctEncargos = Number(estadoBase.percentualEncargos || 20);
-        const encargos = roundMoneyValue(totalParcial * pctEncargos / 100);
+        const pctEncargos = Number(estadoBase.percentualEncargos ?? 0);
+        const encargos = total.encargosValor;
         return dadosPdfAcumuladoDeEstado({
           numeroDebito: estadoBase.numeroDebito || anterior.numeroDebito || '',
           dataConsolidacao: dataNova,
@@ -6498,6 +6545,7 @@
         }
       }
 
+      const pctEncargos = Number(memoria.percentualEncargos ?? 0);
       anteriores.forEach(row => {
         const chave = String(row.debito || '').trim();
         const percentuaisNovos = porDebito.get(chave);
@@ -6531,22 +6579,17 @@
         row.selicPct = Number(percentuaisNovos.selicPct || 0);
         row.selicPctSicafi = row.selicPct;
         row.selicPctManual = row.selicPct;
-        row.encargosPct = Number(percentuaisNovos.encargosPct || 0);
         row.multaValor = roundMoneyValue(row.saldoAtualizado * row.multaPct / 100);
         row.jurosValor = roundMoneyValue(row.saldoAtualizado * row.jurosPct / 100);
         row.selicValor = roundMoneyValue(row.saldoAtualizado * row.selicPct / 100);
-        const totalParcialLinha = roundMoneyValue(row.saldoAtualizado + row.multaValor + row.jurosValor + row.selicValor);
-        row.encargosValor = roundMoneyValue(totalParcialLinha * row.encargosPct / 100);
-        row.valorConsolidado = roundMoneyValue(totalParcialLinha + row.encargosValor);
       });
 
-      const totais = somarRowsComposicao(anteriores, false);
+      const totais = aplicarEncargosNaComposicao(anteriores, pctEncargos);
       const principal = valorNumeroLinha(anterior, 'Valor Principal');
       const somatorio = valorNumeroLinha(anterior, 'Somatório da amortização');
       const pctDesconto = existePercentualNaMemoria(linhasMemoria, /\(-\)\s*Desconto/i)
         ? Number(memoria.percentualDesconto || 0) : percentualNumeroLinha(anterior, 'Desconto');
-      const pctEncargos = existePercentualNaMemoria(linhasMemoria, /\(\+\)\s*Encargos Legais/i)
-        ? Number(memoria.percentualEncargos || 0) : percentualNumeroLinha(anterior, 'Encargos Legais');
+
       const valorPosAmortizacao = roundMoneyValue(principal - somatorio);
       const desconto = roundMoneyValue(valorPosAmortizacao * pctDesconto / 100);
       const compensacao = valorNumeroLinha(anterior, 'Compensação Estadual');
@@ -6829,7 +6872,7 @@
           <td></td><td>${numeroParaMoeda(total.multaValor)}</td>
           <td></td><td>${numeroParaMoeda(total.jurosValor)}</td>
           <td></td><td>${numeroParaMoeda(total.selicValor)}</td>
-          <td></td><td>${numeroParaMoeda(total.encargosValor)}</td><td>${numeroParaMoeda(total.valorConsolidado)}</td>
+          <td class="${ehAtualizacao ? 'celula-editavel-composicao' : ''}">${percentualCell({encargosPct: percentualNumeroLinha(dados, 'Encargos Legais')}, -1, 'encargosPct', false)}</td><td>${numeroParaMoeda(total.encargosValor)}</td><td>${numeroParaMoeda(total.valorConsolidado)}</td>
         </tr>`;
       const dataComposicao = String(dados.dataConsolidacao || '').trim();
       return `
@@ -6872,6 +6915,7 @@
       if (!dados) return '';
       const copia = JSON.parse(JSON.stringify(dados));
       delete copia.statusMemoria;
+      delete copia._encargosEditadosNestaEtapa;
       delete copia.tituloSecao;
       delete copia.reprocessamentoPendente;
       delete copia.reprocessamentoOrigemIndice;
@@ -6990,7 +7034,7 @@
       const valorPoupanca = Number(total.valorPoupanca || 0);
       const totalParcial = roundMoneyValue(saldoAtualizado + multa + juros + valorPoupanca + selic);
       const pctEncargos = percentualNumeroLinha(dados, 'Encargos Legais');
-      const encargos = roundMoneyValue(totalParcial * pctEncargos / 100);
+      const encargos = total.encargosValor;
       const novo = dadosPdfAcumuladoDeEstado({
         numeroDebito: dados.numeroDebito || '',
         dataConsolidacao: dados.dataConsolidacao || '',
@@ -7123,7 +7167,16 @@
       const idx = Number(input?.dataset?.idx);
       const campo = input?.dataset?.campo;
       const dados = simulacoesAdicionais[indiceAtualizacao];
-      if (!dados || dados.tipoDebito !== 'TCFA_ACUMULADO' || !dados.composicao?.[idx] || !campo) return;
+      if (!dados || dados.tipoDebito !== 'TCFA_ACUMULADO' || !campo) return;
+      if (campo === 'encargosPct') {
+        const percentual = parseNumeroFlexivel(input.value);
+        if (percentual === percentualNumeroLinha(dados, 'Encargos Legais')) return;
+        salvarAtualizacaoAlterada(indiceAtualizacao,
+          aplicarAlteracaoConsolidacaoAtualizacao(dados, 'percentualEncargos', percentual), true);
+        renderizarAtualizacoes();
+        return;
+      }
+      if (!dados.composicao?.[idx]) return;
       const row = dados.composicao[idx];
       const valorInformado = parseNumeroFlexivel(input.value);
       if (valorInformado === Number(row[campo] || 0)) return;
@@ -7164,7 +7217,6 @@
       if ('somatorioSapiens' in alteracoesLocais) copiar('Amortização sobre o Saldo Parcial', ['valor']);
       if ('correcaoMonetaria' in alteracoesLocais) copiar('Correção Monetária', ['valor']);
       if ('valorJuros' in alteracoesLocais) copiar('Juros', ['valor']);
-      copiar('Encargos Legais', ['percentual']);
       return linhas;
     }
 
@@ -7218,7 +7270,18 @@
       }
       if (campo === 'correcaoMonetaria') alterarLinhaDadosAtualizacao(dados, 'Correção Monetária', { valor: numeroParaMoeda(valorNumerico) });
       if (campo === 'valorJuros') alterarLinhaDadosAtualizacao(dados, 'Juros', { valor: numeroParaMoeda(valorNumerico) });
-      if (campo === 'percentualEncargos') alterarLinhaDadosAtualizacao(dados, 'Encargos Legais', { percentual: numeroParaPercentual(valorNumerico) });
+      if (campo === 'percentualEncargos') {
+        const total = aplicarEncargosNaComposicao(dados.composicao, valorNumerico);
+        dados.totalComposicao = total;
+        alterarLinhaDadosAtualizacao(dados, 'Encargos Legais', {
+          percentual: numeroParaPercentual(valorNumerico), valor: numeroParaMoeda(total.encargosValor)
+        });
+        alterarLinhaDadosAtualizacao(dados, 'Valor Consolidado', {
+          valor: numeroParaMoeda(roundMoneyValue(valorNumeroLinha(dados, 'Total Parcial') + total.encargosValor))
+        });
+        dados._encargosEditadosNestaEtapa = true;
+        return dados;
+      }
       const novo = recomporDadosAcumuladoAtualizacao(dados);
       copiarMetadadosAtualizacao(dadosOriginais, novo);
       if (['somatorioAmortizacao', 'compensacaoEstadual', 'somatorioSapiens', 'correcaoMonetaria', 'valorJuros'].includes(campo)) {
@@ -7380,6 +7443,9 @@
         dados.modoSelicAcumulado = dadosAtuais.modoSelicAcumulado || 'sicafi';
         dados.modoSapiensAtualizacao = dadosAtuais.modoSapiensAtualizacao || '';
 
+        const percentualEncargos = percentualNumeroLinha(
+          dadosAtuais._encargosEditadosNestaEtapa ? dadosAtuais : dados, 'Encargos Legais');
+        alterarLinhaDadosAtualizacao(dados, 'Encargos Legais', { percentual: numeroParaPercentual(percentualEncargos) });
         const rowsBase = dados.composicao || [];
         const rowsAtuais = dadosAtuais.composicao || [];
         const taxasPorNumeroDebito = new Map(rowsAtuais.map(row => [String(row.debito || ''), row]));
@@ -7392,7 +7458,7 @@
           row.poupancaPct=Number(atual.poupancaPct || 0);
           row.incorporarPoupancaBaseSelic=!!atual.incorporarPoupancaBaseSelic;
           if (Number.isFinite(Number(atual.jurosPct))) row.jurosPct = Number(atual.jurosPct);
-          if (Number.isFinite(Number(atual.encargosPct))) row.encargosPct = Number(atual.encargosPct);
+          row.encargosPct = percentualEncargos;
           if (modoComposicaoAtualizacao(dados, 'multa') === 'automatico') {
             row.multaPct = calcularPercentualMultaAutomatica(row.vencimento, dataFinal);
           } else if (Number.isFinite(Number(atual.multaPct))) {
@@ -7807,7 +7873,9 @@
           const indice = Number(input.dataset.atualizacao), dados = simulacoesAdicionais[indice];
           if (!dados) return;
           const linha = dados.composicao?.[Number(input.dataset.idx)];
-          const diferente = !!linha && parseNumeroFlexivel(input.value) !== Number(linha[input.dataset.campo] || 0);
+          const anterior = input.dataset.campo === 'encargosPct'
+            ? percentualNumeroLinha(dados, 'Encargos Legais') : linha?.[input.dataset.campo];
+          const diferente = anterior !== undefined && parseNumeroFlexivel(input.value) !== Number(anterior || 0);
           executarEdicaoEmConsolidacaoAnterior(indice, diferente,
             () => aoAlterarPercentualComposicaoAtualizacao(event), () => renderizarAtualizacoes());
         });
