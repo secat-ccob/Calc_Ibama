@@ -1,0 +1,249 @@
+{
+  "nome": "UFIR federal — valores mensais de referência em reais",
+  "fonte": "TRF2 — Tabela de Atualização Monetária de Precatórios – IPCA-E, novembro de 2026, seção UFIR, coluna Nº Índice",
+  "fonte_url": "https://static.trf2.jus.br/nas-internet/documento/consultas/precatorios/tabelas/ipca15/tabela-atualizacao-precatorios-ipca-2026-11.pdf",
+  "fonte_conferencia": "Receita Federal — Valor da UFIR, 1995 a 2000",
+  "fonte_conferencia_url": "https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/pagamentos-e-parcelamentos/valor-da-ufir",
+  "frequencia": "mensal",
+  "tipo": "numero_indice",
+  "unidade": "BRL por UFIR",
+  "cobertura_inicio": "1994-07",
+  "cobertura_fim": "2000-12",
+  "nota": "Recorte em reais. Para 1994, adotados os valores mensais da tabela judicial do TRF2. Taxas acumuladas são calculadas pela razão entre os valores das competências final e inicial.",
+  "competencias": {
+    "1994-07": {
+      "numero_indice": 0.5618
+    },
+    "1994-08": {
+      "numero_indice": 0.5911
+    },
+    "1994-09": {
+      "numero_indice": 0.6207
+    },
+    "1994-10": {
+      "numero_indice": 0.6308
+    },
+    "1994-11": {
+      "numero_indice": 0.6428
+    },
+    "1994-12": {
+      "numero_indice": 0.6618
+    },
+    "1995-01": {
+      "numero_indice": 0.6767
+    },
+    "1995-02": {
+      "numero_indice": 0.6767
+    },
+    "1995-03": {
+      "numero_indice": 0.6767
+    },
+    "1995-04": {
+      "numero_indice": 0.7061
+    },
+    "1995-05": {
+      "numero_indice": 0.7061
+    },
+    "1995-06": {
+      "numero_indice": 0.7061
+    },
+    "1995-07": {
+      "numero_indice": 0.7564
+    },
+    "1995-08": {
+      "numero_indice": 0.7564
+    },
+    "1995-09": {
+      "numero_indice": 0.7564
+    },
+    "1995-10": {
+      "numero_indice": 0.7952
+    },
+    "1995-11": {
+      "numero_indice": 0.7952
+    },
+    "1995-12": {
+      "numero_indice": 0.7952
+    },
+    "1996-01": {
+      "numero_indice": 0.8287
+    },
+    "1996-02": {
+      "numero_indice": 0.8287
+    },
+    "1996-03": {
+      "numero_indice": 0.8287
+    },
+    "1996-04": {
+      "numero_indice": 0.8287
+    },
+    "1996-05": {
+      "numero_indice": 0.8287
+    },
+    "1996-06": {
+      "numero_indice": 0.8287
+    },
+    "1996-07": {
+      "numero_indice": 0.8847
+    },
+    "1996-08": {
+      "numero_indice": 0.8847
+    },
+    "1996-09": {
+      "numero_indice": 0.8847
+    },
+    "1996-10": {
+      "numero_indice": 0.8847
+    },
+    "1996-11": {
+      "numero_indice": 0.8847
+    },
+    "1996-12": {
+      "numero_indice": 0.8847
+    },
+    "1997-01": {
+      "numero_indice": 0.9108
+    },
+    "1997-02": {
+      "numero_indice": 0.9108
+    },
+    "1997-03": {
+      "numero_indice": 0.9108
+    },
+    "1997-04": {
+      "numero_indice": 0.9108
+    },
+    "1997-05": {
+      "numero_indice": 0.9108
+    },
+    "1997-06": {
+      "numero_indice": 0.9108
+    },
+    "1997-07": {
+      "numero_indice": 0.9108
+    },
+    "1997-08": {
+      "numero_indice": 0.9108
+    },
+    "1997-09": {
+      "numero_indice": 0.9108
+    },
+    "1997-10": {
+      "numero_indice": 0.9108
+    },
+    "1997-11": {
+      "numero_indice": 0.9108
+    },
+    "1997-12": {
+      "numero_indice": 0.9108
+    },
+    "1998-01": {
+      "numero_indice": 0.9611
+    },
+    "1998-02": {
+      "numero_indice": 0.9611
+    },
+    "1998-03": {
+      "numero_indice": 0.9611
+    },
+    "1998-04": {
+      "numero_indice": 0.9611
+    },
+    "1998-05": {
+      "numero_indice": 0.9611
+    },
+    "1998-06": {
+      "numero_indice": 0.9611
+    },
+    "1998-07": {
+      "numero_indice": 0.9611
+    },
+    "1998-08": {
+      "numero_indice": 0.9611
+    },
+    "1998-09": {
+      "numero_indice": 0.9611
+    },
+    "1998-10": {
+      "numero_indice": 0.9611
+    },
+    "1998-11": {
+      "numero_indice": 0.9611
+    },
+    "1998-12": {
+      "numero_indice": 0.9611
+    },
+    "1999-01": {
+      "numero_indice": 0.977
+    },
+    "1999-02": {
+      "numero_indice": 0.977
+    },
+    "1999-03": {
+      "numero_indice": 0.977
+    },
+    "1999-04": {
+      "numero_indice": 0.977
+    },
+    "1999-05": {
+      "numero_indice": 0.977
+    },
+    "1999-06": {
+      "numero_indice": 0.977
+    },
+    "1999-07": {
+      "numero_indice": 0.977
+    },
+    "1999-08": {
+      "numero_indice": 0.977
+    },
+    "1999-09": {
+      "numero_indice": 0.977
+    },
+    "1999-10": {
+      "numero_indice": 0.977
+    },
+    "1999-11": {
+      "numero_indice": 0.977
+    },
+    "1999-12": {
+      "numero_indice": 0.977
+    },
+    "2000-01": {
+      "numero_indice": 1.0641
+    },
+    "2000-02": {
+      "numero_indice": 1.0641
+    },
+    "2000-03": {
+      "numero_indice": 1.0641
+    },
+    "2000-04": {
+      "numero_indice": 1.0641
+    },
+    "2000-05": {
+      "numero_indice": 1.0641
+    },
+    "2000-06": {
+      "numero_indice": 1.0641
+    },
+    "2000-07": {
+      "numero_indice": 1.0641
+    },
+    "2000-08": {
+      "numero_indice": 1.0641
+    },
+    "2000-09": {
+      "numero_indice": 1.0641
+    },
+    "2000-10": {
+      "numero_indice": 1.0641
+    },
+    "2000-11": {
+      "numero_indice": 1.0641
+    },
+    "2000-12": {
+      "numero_indice": 1.0641
+    }
+  }
+}
