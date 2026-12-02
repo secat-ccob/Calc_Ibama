@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_95 -->
+  <!-- Versão: simulador_consolidacao_debito_v_97 -->
 
   <style>
     :root {
@@ -2179,6 +2179,7 @@
     let modoDataPrincipalConfirmado = 'atual';
     let filaReprocessamentoProgressivo = Promise.resolve();
     const entradasPrincipaisAutorizadas = new WeakSet();
+    let destinoEnterDuranteBlur = null;
     let confirmacaoConsolidacaoAberta = false;
 
     function pedirConfirmacaoConsolidacao(mensagem) {
@@ -2191,6 +2192,7 @@
         if (confirmacaoConsolidacaoAberta) { resolve(false); return; }
         confirmacaoConsolidacaoAberta = true;
         const focoAntes = document.activeElement;
+        const destinoEnter = destinoEnterDuranteBlur;
         msg.textContent = mensagem;
         const encerrar = aceito => {
           modal.classList.remove('ativo');
@@ -2199,7 +2201,12 @@
           nao.removeEventListener('click', cancelar);
           modal.removeEventListener('keydown', teclas);
           confirmacaoConsolidacaoAberta = false;
-          if (focoAntes?.isConnected && focoAntes !== document.body) focoAntes.focus({ preventScroll: true });
+          if (destinoEnter) {
+            if (modal.contains(document.activeElement)) document.activeElement.blur();
+            focarCampoEquivalente(destinoEnter);
+          } else if (focoAntes?.isConnected && focoAntes !== document.body) {
+            focoAntes.focus({ preventScroll: true });
+          }
           resolve(aceito);
         };
         const confirmar = () => encerrar(true);
@@ -2285,12 +2292,12 @@
             simulacoesAdicionais[i] = atualizado;
           } catch (erro) {
             marcarAtualizacoesPosterioresParaReprocessar(i - 1);
-            preservarFocoDosCriterios(renderizarAtualizacoes);
+            renderizarAtualizacoes();
             showToast(`Consolidação ${String(i + 2).padStart(2, '0')}: ${normalizarMensagemErro(erro, 'Falha no reprocessamento.')}`, 'error');
             return;
           }
         }
-        preservarFocoDosCriterios(renderizarAtualizacoes);
+        renderizarAtualizacoes();
       };
       filaReprocessamentoProgressivo = filaReprocessamentoProgressivo.then(tarefa, tarefa);
       return filaReprocessamentoProgressivo;
@@ -3269,14 +3276,16 @@
       }
       estado.valorEncargos = total.encargosValor;
       estado.valorConsolidado = roundMoneyValue(estado.totalParcial + total.encargosValor);
-      preservarFocoDosCriterios(renderizarTcfaAcumulado);
+      renderizarTcfaAcumulado();
       marcarMemoriaPDFAlterada();
       await reprocessarFuturasEmSequencia(-1);
     }
 
     function recalcularLinhaComposicao(row) {
-      const baseSaldo = roundMoneyValue((row.saldo || 0) - (row.compensacaoRegular || 0) - (row.compensacaoManual || 0));
-      row.correcaoValor = roundMoneyValue(baseSaldo * (row.correcaoPct || 0) / 100);
+      const baseSaldo = saldoBaseComposicao(row);
+      row.correcaoValor = row.taxasIndicesCorrecao
+        ? valoresIndicesSobreBase(baseSaldo, row.taxasIndicesCorrecao).total
+        : roundMoneyValue(baseSaldo * (row.correcaoPct || 0) / 100);
       row.saldoAtualizado = roundMoneyValue(baseSaldo + row.correcaoValor);
       row.multaValor = roundMoneyValue(row.saldoAtualizado * (row.multaPct || 0) / 100);
       row.jurosValor = roundMoneyValue(row.saldoAtualizado * (row.jurosPct || 0) / 100);
@@ -3320,6 +3329,10 @@
     }
 
     function renderizarTcfaAcumulado() {
+      preservarFocoDosCriterios(redesenharTcfaAcumulado);
+    }
+
+    function redesenharTcfaAcumulado() {
       if (!dadosTcfaAcumulado) return;
       atualizarTituloComposicaoAcumulado();
       normalizarTodasLinhasComposicaoManual();
@@ -3447,13 +3460,6 @@
           renderizarTcfaAcumulado();
           await reprocessarFuturasEmSequencia(-1);
         });
-        input.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter') {
-            ev.preventDefault();
-            input.blur();
-            focusNextField(input);
-          }
-        });
       });
     }
 
@@ -3516,12 +3522,6 @@
         prepararEdicaoParcialData(dataConsolidacaoAcumulado);
         dataConsolidacaoAcumulado.addEventListener('input', () => maskDateDdMmYyyyRealtime(dataConsolidacaoAcumulado));
         dataConsolidacaoAcumulado.addEventListener('blur', () => alterarDataPrimeiraConsolidacaoAcumulado(dataConsolidacaoAcumulado));
-        dataConsolidacaoAcumulado.addEventListener('keydown', event => {
-          if (event.key !== 'Enter') return;
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          focusNextField(dataConsolidacaoAcumulado);
-        });
       }
       const numero = document.getElementById('numeroDebitoAcumulado');
       if (numero && numero.dataset.bound !== '1') {
@@ -3564,7 +3564,7 @@
         setPercentual('acumPercentualSapiens', saldoParcial !== 0 ? (sapiens / saldoParcial) * 100 : 0);
       }
       setValor('acumCorrecaoMonetaria', correcao);
-      atualizarValoresIndicesCorrecao(document.getElementById('acumCorrecaoMonetaria')?.closest('table'), criteriosPrincipalAcumulado, saldoParcial, correcao, dadosTcfaAcumulado.rows);
+      atualizarValoresIndicesCorrecao(document.getElementById('acumCorrecaoMonetaria')?.closest('table'), criteriosPrincipalAcumulado, saldoParcial, dadosTcfaAcumulado.rows);
       setValor('acumSaldoAtualizado', saldoAtualizado);
       setValor('acumValorMulta', multa);
       setValor('acumValorJuros', juros);
@@ -4561,32 +4561,55 @@
       }
       return Math.round(soma*1e8)/1e8; // série mensal sem 1% adicional; conferir aplicação legal
     }
+    function usaIndicesDeCorrecao(c) {
+      return Boolean(c?.ipca && c.ipca.modo !== 'sicafi');
+    }
     function taxaIndiceCorrecao(c, indice) {
-      const modo = c?.ipca?.modo;
-      return modo && modo !== 'sicafi' ? Number(c[indice]?.[modo] || 0) : 0;
+      if (!usaIndicesDeCorrecao(c)) return 0;
+      const taxa = Number(c[indice]?.[c.ipca.modo] || 0);
+      // Na memória SICAFI conferida, a UFIR é aplicada após arredondar a taxa a 2 casas.
+      return indice === 'ufir' && c.ipca.modo === 'automatico' ? roundMoneyValue(taxa) : taxa;
+    }
+    function taxasIndicesCorrecao(c) {
+      return {ufir: taxaIndiceCorrecao(c, 'ufir'), ipca: taxaIndiceCorrecao(c, 'ipca')};
     }
     function percentualCorrecaoComplementar(c, original) {
-      if (!c?.ipca || c.ipca.modo === 'sicafi') return Number(original || 0);
-      const ufir = taxaIndiceCorrecao(c, 'ufir');
-      const ipca = taxaIndiceCorrecao(c, 'ipca');
-      return ufir + ipca + ufir * ipca / 100;
+      if (!usaIndicesDeCorrecao(c)) return Number(original || 0);
+      const {ufir, ipca} = taxasIndicesCorrecao(c);
+      return ufir + ipca;
     }
-    function valoresIndicesCorrecao(c, base, total, composicao) {
-      const taxa = taxaIndiceCorrecao(c, 'ufir') / 100;
-      const ufir = Array.isArray(composicao)
-        ? roundMoneyValue(composicao.reduce((soma, row) => {
-          const saldo = roundMoneyValue((row.saldo || 0) - (row.compensacaoRegular || 0) - (row.compensacaoManual || 0));
-          return soma + roundMoneyValue(saldo * taxa);
-        }, 0))
-        : roundMoneyValue(base * taxa);
-      return {ufir, ipca: roundMoneyValue(total - ufir)};
+    function saldoBaseComposicao(row) {
+      return roundMoneyValue((row.saldo || 0) - (row.compensacaoRegular || 0) - (row.compensacaoManual || 0));
     }
-    function atualizarValoresIndicesCorrecao(tabela, c, base, total, composicao) {
-      if (!tabela || !c?.ipca || c.ipca.modo === 'sicafi') return;
-      const valores = valoresIndicesCorrecao(c, base, total, composicao);
+    function valoresIndicesSobreBase(base, taxas) {
+      const ufir = roundMoneyValue(base * taxas.ufir / 100);
+      const ipca = roundMoneyValue(base * taxas.ipca / 100);
+      return {ufir, ipca, total: roundMoneyValue(ufir + ipca)};
+    }
+    function valoresIndicesCorrecao(c, base, composicao) {
+      const taxas = taxasIndicesCorrecao(c);
+      if (!Array.isArray(composicao)) return valoresIndicesSobreBase(base, taxas);
+      return composicao.reduce((soma, row) => {
+        const valores = valoresIndicesSobreBase(saldoBaseComposicao(row), taxas);
+        soma.ufir = roundMoneyValue(soma.ufir + valores.ufir);
+        soma.ipca = roundMoneyValue(soma.ipca + valores.ipca);
+        return soma;
+      }, {ufir: 0, ipca: 0});
+    }
+    function atualizarValoresIndicesCorrecao(tabela, c, base, composicao) {
+      if (!tabela || !usaIndicesDeCorrecao(c)) return;
+      const valores = valoresIndicesCorrecao(c, base, composicao);
       for (const el of tabela.querySelectorAll('[data-valor-indice-correcao]')) {
         el.textContent = numeroParaMoeda(valores[el.dataset.valorIndiceCorrecao]);
       }
+    }
+    function aplicarTaxasCorrecaoNaLinha(row, criterios) {
+      if (usaIndicesDeCorrecao(criterios)) {
+        row.taxasIndicesCorrecao = taxasIndicesCorrecao(criterios);
+      } else {
+        delete row.taxasIndicesCorrecao;
+      }
+      row.correcaoPct = percentualCorrecaoComplementar(criterios, row.correcaoPctSicafiJudicial);
     }
     function numeroPercentualJudicial4(p) {
       return Number(p||0).toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:4})+'%';
@@ -4609,22 +4632,39 @@
     const rascunhosCriteriosInline = new Map();
     // Os critérios ficam inseridos junto às linhas Correção Monetária, Juros e SELIC.
     // Não existe mais bloco independente abaixo da tabela.
+    function campoPodeReceberFoco(campo) {
+      return campo && !campo.disabled && !campo.readOnly && campo.tabIndex >= 0 &&
+        campo.getClientRects().length > 0 && !campo.closest('[hidden], [aria-hidden="true"]');
+    }
+
+    function focarCampoEquivalente(campo) {
+      if (!campo || (document.activeElement && document.activeElement !== document.body)) return null;
+      let destino = campo;
+      if (!campo.isConnected) {
+        if (campo.id) {
+          destino = document.getElementById(campo.id);
+        } else {
+          const atributos = campo.getAttributeNames().filter(nome =>
+            /^data-(criterio|criterio-campo|atualizacao|campo|idx|tipo|pdf-atualizacao|carregar-atualizacao|reprocessar-atualizacao|cabecalho-consolidacao|data-consolidacao-atualizacao|modo-composicao-atualizacao|percentual-encargo-atualizacao|modo-encargo-atualizacao|percentual-composicao-atualizacao|campo-consolidacao-atualizacao|data-encargo-atualizacao)$/.test(nome));
+          const seletor = atributos.map(nome => `[${nome}="${CSS.escape(campo.getAttribute(nome))}"]`).join('');
+          destino = seletor ? Array.from(document.querySelectorAll(campo.localName + seletor))
+            .find(el => (campo.type !== 'radio' || el.value === campo.value) && campoPodeReceberFoco(el)) : null;
+        }
+      }
+      if (!campoPodeReceberFoco(destino)) return null;
+      destino.focus();
+      return destino;
+    }
+
     function preservarFocoDosCriterios(redesenhar) {
       const campo = document.activeElement;
-      const bloco = campo?.dataset?.criterio;
-      const chave = campo?.dataset?.criterioCampo;
-      const valorEditado = chave && campo.type === 'text' && campo.value !== campo.dataset.criterioUltimoEnvio;
+      const valorEditado = campo?.dataset?.criterioCampo && campo.type === 'text' &&
+        campo.value !== campo.dataset.criterioUltimoEnvio;
       const selecao = valorEditado ? [campo.selectionStart, campo.selectionEnd, campo.selectionDirection] : null;
       redesenhar();
-      if (!campo || campo.isConnected || document.activeElement !== document.body) return;
-      const substituto = bloco && chave
-        ? Array.from(document.querySelectorAll('[data-criterio][data-criterio-campo]')).find(input =>
-          input.dataset.criterio === bloco && input.dataset.criterioCampo === chave &&
-          (campo.type !== 'radio' || input.value === campo.value))
-        : campo.id && document.getElementById(campo.id);
-      if (!substituto || substituto.readOnly || substituto.disabled) return;
-      substituto.focus({preventScroll:true});
-      if (valorEditado) {
+      if (!campo || campo.isConnected) return;
+      const substituto = focarCampoEquivalente(campo);
+      if (substituto && valorEditado) {
         substituto.value = campo.value;
         substituto.setSelectionRange(...selecao);
       }
@@ -4727,8 +4767,6 @@
       const linhaValor = rotulo => estadoAcumulado?.linhas?.find(item => normal(item.descricao) === normal(rotulo))?.valor;
       if (!sicafi) atualizarValoresIndicesCorrecao(tabela, aplicado,
         moedaParaNumero(bloco === 'principal-simples' ? valorCampo('saldoParcial') : linhaValor('(=)Saldo Parcial') || '0,00'),
-        moedaParaNumero(bloco === 'principal-simples' ? valorCampo('correcaoMonetaria') :
-          bloco === 'principal-acumulado' ? valorCampo('acumCorrecaoMonetaria') : linhaValor('(+)Correção Monetária') || '0,00'),
         estadoAcumulado?.rows || estadoAcumulado?.composicao);
 
       if (!poupanca) {
@@ -4873,8 +4911,7 @@
       dadosTcfaAcumulado._preservarValoresCarregados=false;
       rows.forEach(row=>{
         if(row.correcaoPctSicafiJudicial===undefined)row.correcaoPctSicafiJudicial=Number(row.correcaoPct||0);
-        if(c.ipca.modo!=='sicafi')row.correcaoPct=percentualCorrecaoComplementar(c,row.correcaoPctSicafiJudicial);
-        else row.correcaoPct=row.correcaoPctSicafiJudicial;
+        aplicarTaxasCorrecaoNaLinha(row, c);
         if(row.selicPctAnteriorJudicial===undefined)row.selicPctAnteriorJudicial=Number(row.selicPct||0);
         if(c.selic.metodo==='exclusiva')row.selicPct=Number(c.selic.exclusiva||0);
         else row.selicPct=row.selicPctAnteriorJudicial;
@@ -4966,8 +5003,7 @@
           }else{
             d.composicao.forEach(row=>{
               if(row.correcaoPctSicafiJudicial===undefined)row.correcaoPctSicafiJudicial=Number(row.correcaoPct||0);
-              if(novo.ipca.modo!=='sicafi')row.correcaoPct=percentualCorrecaoComplementar(novo,row.correcaoPctSicafiJudicial);
-              else row.correcaoPct=row.correcaoPctSicafiJudicial;
+              aplicarTaxasCorrecaoNaLinha(row, novo);
               if(row.selicPctAnteriorJudicial===undefined)row.selicPctAnteriorJudicial=Number(row.selicPct||0);
               row.selicPct=novo.selic.metodo==='exclusiva'?Number(novo.selic.exclusiva||0):row.selicPctAnteriorJudicial;
               row.poupancaPct=novo.poupanca.ativa?criterioLinhaValor(novo):0;
@@ -4978,14 +5014,14 @@
             salvarAtualizacaoAlterada(idx,atualizado,true);
           }
           await reprocessarFuturasEmSequencia(idx);
-          preservarFocoDosCriterios(renderizarAtualizacoes);
+          renderizarAtualizacoes();
         }
       };
       if(bloco!=='principal-simples'&&bloco!=='principal-acumulado'){
         const idx=Number(bloco);
         executarEdicaoEmConsolidacaoAnterior(idx,JSON.stringify(novo)!==JSON.stringify(anterior),eventoAplicar,()=>{
           rascunhosCriteriosInline.delete(bloco);
-          preservarFocoDosCriterios(renderizarAtualizacoes);
+          renderizarAtualizacoes();
         });
       }else if(existemConsolidacoesPosteriores(-1)){
         if(await solicitarAlteracaoDeDadosAnteriores(-1))await eventoAplicar();
@@ -5047,9 +5083,7 @@
       let somatorioAmortizacaoSapiensDivida = moedaParaNumero(document.getElementById('somatorioAmortizacaoSapiensDivida').value);
       const pctSomatorioAmortizacaoSapiensDivida = percentualParaFracao(document.getElementById('percentualSomatorioAmortizacaoSapiensDivida').value);
       let correcaoMonetaria = moedaParaNumero(document.getElementById('correcaoMonetaria').value);
-      const pctCorrecaoMonetaria = criteriosPrincipalSimples?.ipca?.modo !== 'sicafi' && criteriosPrincipalSimples?.ipca
-        ? percentualCorrecaoComplementar(criteriosPrincipalSimples,0)/100
-        : percentualParaFracao(document.getElementById('percentualCorrecaoMonetaria').value);
+      const pctCorrecaoMonetaria = percentualParaFracao(document.getElementById('percentualCorrecaoMonetaria').value);
       const amortizacaoCorrecaoMonetariaSapiensDivida = moedaParaNumero(document.getElementById('amortizacaoCorrecaoMonetariaSapiensDivida').value);
       const pctMulta = percentualParaFracao(document.getElementById('percentualMulta').value);
       const pctJuros = percentualParaFracao(document.getElementById('percentualJuros').value);
@@ -5065,7 +5099,9 @@
       }
 
       if (modoCorrecaoMonetaria === 'percentual') {
-        correcaoMonetaria = roundMoneyValue(saldoParcial * pctCorrecaoMonetaria);
+        correcaoMonetaria = usaIndicesDeCorrecao(criteriosPrincipalSimples)
+          ? valoresIndicesCorrecao(criteriosPrincipalSimples, saldoParcial).total
+          : roundMoneyValue(saldoParcial * pctCorrecaoMonetaria);
         setValor('correcaoMonetaria', correcaoMonetaria);
       } else if (modoCorrecaoMonetaria === 'valor') {
         const percentualCorrecaoCalculado = saldoParcial !== 0 ? (correcaoMonetaria / saldoParcial) * 100 : 0;
@@ -5078,7 +5114,7 @@
       // para futuras alterações do Saldo Parcial.
       modoCorrecaoMonetaria = 'percentual';
 
-      atualizarValoresIndicesCorrecao(document.getElementById('correcaoMonetaria')?.closest('table'), criteriosPrincipalSimples, saldoParcial, correcaoMonetaria);
+      atualizarValoresIndicesCorrecao(document.getElementById('correcaoMonetaria')?.closest('table'), criteriosPrincipalSimples, saldoParcial);
       const saldoAmortizacaoCorrecaoMonetaria = roundMoneyValue(correcaoMonetaria - amortizacaoCorrecaoMonetariaSapiensDivida);
       setValor('saldoAmortizacaoCorrecaoMonetaria', saldoAmortizacaoCorrecaoMonetaria);
 
@@ -5241,14 +5277,6 @@
           campoOutra.addEventListener('blur', async () => {
             if (!campoOutra.readOnly && campoOutra.value.trim() && !ensureInputDate(campoOutra)) return;
             await processarDataPrincipalAlterada(tipo, true);
-          });
-          campoOutra.addEventListener('keydown', async (ev) => {
-            if (ev.key !== 'Enter') return;
-            ev.preventDefault();
-            ev.stopImmediatePropagation();
-            if (!campoOutra.readOnly && campoOutra.value.trim() && !ensureInputDate(campoOutra)) return;
-            await processarDataPrincipalAlterada(tipo, true);
-            focusNextField(campoOutra);
           });
         }
       }
@@ -5909,9 +5937,9 @@
         // A edição da amortização preserva o valor bruto e o percentual da Correção Monetária.
       }
       // Complementos são opcionais: critério ausente mantém o comportamento antigo.
-      if (c.criteriosComplementares && c.criteriosComplementares.ipca?.modo !== 'sicafi') {
+      if (usaIndicesDeCorrecao(c.criteriosComplementares)) {
         c.percentualCorrecaoMonetaria = percentualCorrecaoComplementar(c.criteriosComplementares, c.percentualCorrecaoMonetaria);
-        c.correcaoMonetaria = roundMoneyValue(c.saldoParcial * c.percentualCorrecaoMonetaria / 100);
+        c.correcaoMonetaria = valoresIndicesCorrecao(c.criteriosComplementares, c.saldoParcial).total;
       }
       // Depois da edição pontual, o percentual passa a comandar futuras alterações do Saldo Parcial.
       c.modoCorrecaoMonetaria = 'percentual';
@@ -6346,7 +6374,8 @@
           percentualDesconto: percentualNumeroLinha(anterior, 'Desconto'),
           percentualSapiens: percentualNumeroLinha(anterior, 'Amortização sobre o Saldo Parcial'),
           somatorioSapiens: valorNumeroLinha(anterior, 'Amortização sobre o Saldo Parcial'),
-          percentualEncargos: percentualNumeroLinha(anterior, 'Encargos Legais')
+          percentualEncargos: percentualNumeroLinha(anterior, 'Encargos Legais'),
+          criteriosComplementares: anterior.criteriosComplementares
         } : estadoAcumuladoDaTela();
         if (!estadoBase || !(estadoBase.rows || []).length) throw new Error('Carregue a memória de cálculo para o preenchimento automático.');
         const rows = clonarRowsComposicao(estadoBase.rows);
@@ -6376,6 +6405,7 @@
           dataConsolidacao: dataNova,
           rows,
           totalComposicao: total,
+          criteriosComplementares: estadoBase.criteriosComplementares,
           valorPrincipal,
           somatorioAmortizacao: somatorio,
           valorPosAmortizacao,
@@ -6568,6 +6598,7 @@
           roundMoneyValue(baseEfetiva * taxaCorrecaoAnterior / 100)
         );
         row.correcaoPct = taxaCorrecaoNova;
+        delete row.taxasIndicesCorrecao;
         row.correcaoValor = roundMoneyValue(correcaoAnterior + diferencaCorrecao);
         row.saldoAtualizado = roundMoneyValue(saldoAnterior + diferencaCorrecao);
         // Principal, amortização e compensações continuam exatamente como
@@ -7346,7 +7377,7 @@
           novo.composicao.forEach(row=>{
             const ref=(dadosAtuais.composicao||[]).find(r=>String(r.debito)===String(row.debito));
             row.correcaoPctSicafiJudicial=ref?.correcaoPctSicafiJudicial ?? row.correcaoPct;
-            if(config.ipca.modo!=='sicafi')row.correcaoPct=percentualCorrecaoComplementar(config,row.correcaoPctSicafiJudicial);
+            aplicarTaxasCorrecaoNaLinha(row, config);
             row.selicPctAnteriorJudicial=ref?.selicPctAnteriorJudicial ?? row.selicPct;
             if(config.selic.metodo==='exclusiva')row.selicPct=Number(config.selic.exclusiva||0);
             row.poupancaPct=config.poupanca.ativa?criterioLinhaValor(config):0;
@@ -7454,6 +7485,8 @@
           normalizarPercentuaisManuaisComposicao(atual);
           if (Number.isFinite(Number(atual.correcaoPct))) row.correcaoPct = Number(atual.correcaoPct);
           row.correcaoPctSicafiJudicial = atual.correcaoPctSicafiJudicial;
+          if (atual.taxasIndicesCorrecao) row.taxasIndicesCorrecao = atual.taxasIndicesCorrecao;
+          else if (Number.isFinite(Number(atual.correcaoPct))) delete row.taxasIndicesCorrecao;
           row.selicPctAnteriorJudicial = atual.selicPctAnteriorJudicial;
           row.poupancaPct=Number(atual.poupancaPct || 0);
           row.incorporarPoupancaBaseSelic=!!atual.incorporarPoupancaBaseSelic;
@@ -7744,6 +7777,10 @@
     }
 
     function renderizarAtualizacoes() {
+      preservarFocoDosCriterios(redesenharAtualizacoes);
+    }
+
+    function redesenharAtualizacoes() {
       if (simulacoesAdicionais.length && !dataPrincipalConfirmada) {
         dataPrincipalConfirmada = obterDataConsolidacaoAtualTela();
         modoDataPrincipalConfirmado = modoDataConsolidacaoSelecionado(getTipoDebitoSelecionado() === 'TCFA_ACUMULADO' ? 'acumulado' : 'principal');
@@ -7786,12 +7823,6 @@
         prepararEdicaoParcialData(input);
         input.addEventListener('input', () => maskDateDdMmYyyyRealtime(input));
         input.addEventListener('blur', () => alterarDataConsolidacaoAtualizacao(input));
-        input.addEventListener('keydown', event => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            focusNextField(input);
-          }
-        });
       });
       container.querySelectorAll('[data-carregar-atualizacao]').forEach(btn => {
         btn.addEventListener('click', () => selecionarMemoriaAtualizacaoPDF(Number(btn.dataset.carregarAtualizacao)));
@@ -7825,11 +7856,6 @@
           executarEdicaoEmConsolidacaoAnterior(indice, diferente,
             () => aoAlterarDataEncargoAtualizacao(event), () => renderizarAtualizacoes());
         });
-        input.addEventListener('keydown', event => {
-          if (event.key !== 'Enter') return;
-          event.preventDefault();
-          focusNextField(input);
-        });
       });
       container.querySelectorAll('[data-percentual-encargo-atualizacao]').forEach(input => {
         input.addEventListener('focus', () => input.select());
@@ -7841,20 +7867,6 @@
           const diferente = parseNumeroFlexivel(input.value) !== antigo;
           executarEdicaoEmConsolidacaoAnterior(indice, diferente,
             () => aoAlterarPercentualEncargoAtualizacao(event), () => renderizarAtualizacoes());
-        });
-        input.addEventListener('keydown', event => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            const camposNavegaveis = Array.from(document.querySelectorAll('input:not([readonly]), select:not([disabled]), button:not([disabled])'));
-            const proximoIndice = camposNavegaveis.indexOf(input) + 1;
-            input.value = numeroParaPercentual(parseNumeroFlexivel(input.value));
-            input.blur();
-            setTimeout(() => {
-              const camposAtualizados = Array.from(document.querySelectorAll('input:not([readonly]), select:not([disabled]), button:not([disabled])'));
-              const proximo = camposAtualizados[proximoIndice] || camposAtualizados[camposAtualizados.length - 1];
-              if (proximo && typeof proximo.focus === 'function') proximo.focus();
-            }, 0);
-          }
         });
       });
       container.querySelectorAll('[data-modo-composicao-atualizacao]').forEach(select => {
@@ -7879,12 +7891,6 @@
           executarEdicaoEmConsolidacaoAnterior(indice, diferente,
             () => aoAlterarPercentualComposicaoAtualizacao(event), () => renderizarAtualizacoes());
         });
-        input.addEventListener('keydown', event => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            input.blur();
-          }
-        });
       });
       container.querySelectorAll('[data-campo-consolidacao-atualizacao]').forEach(input => {
         input.addEventListener('focus', () => {
@@ -7906,12 +7912,6 @@
           const diferente = String(valor) !== input.dataset.valorNoFoco;
           executarEdicaoEmConsolidacaoAnterior(indice, diferente,
             () => aoAlterarCampoConsolidacaoAtualizacao(event), () => renderizarAtualizacoes());
-        });
-        input.addEventListener('keydown', event => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            input.blur();
-          }
         });
       });
       atualizarVisualBotoesReprocessamentoPendente();
@@ -8358,7 +8358,7 @@
           const discriminada = criterios?.ipca && criterios.ipca.modo !== 'sicafi';
           const valores = discriminada ? valoresIndicesCorrecao(criterios,
             valorNumeroLinha(dadosItem, '(=)Saldo Parcial'),
-            moedaParaNumero(linhaCorrecao.valor), dadosItem.composicao) : null;
+            dadosItem.composicao) : null;
           const cinzaGrupo = '0.97';
           const xDescricao = x0;
           const xPercentual = x0 + colunas[0];
@@ -8563,36 +8563,33 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function bindEnterComoTabPercentualEncargoPrincipal(id) {
-      const input = document.getElementById(id);
-      if (!input || input.dataset.enterEncargoBound === '1') return;
-      input.dataset.enterEncargoBound = '1';
-      input.addEventListener('keydown', (ev) => {
-        if (ev.key !== 'Enter') return;
-        ev.preventDefault();
-        if (input.readOnly) return;
-        input.value = numeroParaPercentual(parseNumeroFlexivel(input.value));
-        if (!edicaoPrimeiraConsolidacaoAguardandoConfirmacao(input)) {
-          registrarEdicaoCampo(input);
-          atualizarCalculos();
-        }
-        focusNextField(input);
-      });
+    // Usa a saída do campo para aplicar as mesmas regras de edição do Tab.
+    function avancarComEnter(event) {
+      const campo = event.target;
+      if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing ||
+          !(campo instanceof HTMLInputElement) || !['text', 'number', 'date'].includes(campo.type) ||
+          campo.readOnly || campo.disabled) return;
+
+      event.preventDefault();
+      if ((campo.classList.contains('campo-data') || campo.classList.contains('campo-data-encargo')) &&
+          campo.value.trim() && !ensureInputDate(campo)) return;
+
+      const campos = Array.from(document.querySelectorAll('input, select, textarea, button'))
+        .filter(candidato => campoPodeReceberFoco(candidato) &&
+          (candidato.type !== 'radio' || candidato.checked));
+      const indice = campos.indexOf(campo);
+      const destino = indice >= 0 ? campos[indice + 1] : null;
+      destinoEnterDuranteBlur = destino;
+      try {
+        campo.blur();
+      } finally {
+        destinoEnterDuranteBlur = null;
+      }
+      if (!confirmacaoConsolidacaoAberta) focarCampoEquivalente(destino);
     }
-
-
-    function focusNextField(current) {
-      const fields = Array.from(document.querySelectorAll(
-        'input:not([readonly]):not([disabled]), select:not([disabled]), textarea:not([readonly]):not([disabled]), button:not([disabled])'
-      )).filter(el => el.getClientRects().length > 0 &&
-        !el.closest('[hidden], [aria-hidden="true"]'));
-      const idx = fields.indexOf(current);
-      if (idx >= 0 && idx < fields.length - 1) fields[idx + 1].focus();
-    }
-
-
 
     document.addEventListener('DOMContentLoaded', () => {
+      document.addEventListener('keydown', avancarComEnter);
       document.addEventListener('focusin', event => {
         const el = event.target;
         if (el instanceof HTMLInputElement && el.closest('#areaTabelaSimples, #areaTcfaAcumulado') && !el.closest('.bloco-atualizacao')) {
@@ -8606,8 +8603,6 @@
       });
       document.querySelectorAll('.campo-moeda').forEach(bindRealtimeMoneyInput);
       document.querySelectorAll('.campo-percentual').forEach(bindPercentInput);
-      bindEnterComoTabPercentualEncargoPrincipal('percentualMulta');
-      bindEnterComoTabPercentualEncargoPrincipal('percentualSelic');
       bindControleDataConsolidacao('principal');
       ['dataInicioMulta', 'dataFimMulta', 'dataInicioSelic', 'dataFimSelic'].forEach(id => {
         const el = document.getElementById(id);
@@ -8651,41 +8646,6 @@
       numeroDebito.addEventListener('input', () => {
         numeroDebito.value = onlyDigits(numeroDebito.value);
       });
-
-      // As datas de Multa/SELIC começam readonly no modo SICAFI, mas podem
-      // tornar-se editáveis quando o usuário muda de modo. Associar Enter
-      // desde o início, e testar readonly somente no momento da tecla.
-      ['dataInicioMulta', 'dataFimMulta', 'dataInicioSelic', 'dataFimSelic'].forEach(id => {
-        const campoData = document.getElementById(id);
-        if (!campoData) return;
-        campoData.addEventListener('keydown', ev => {
-          if (ev.key !== 'Enter' || campoData.readOnly) return;
-          ev.preventDefault();
-          if (!ensureInputDate(campoData)) return;
-          focusNextField(campoData);
-        });
-      });
-
-      document.querySelectorAll('input:not([readonly])').forEach((input) => {
-        if (input.id === 'campoValorLancamentoPagamento') return;
-        input.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter') {
-            ev.preventDefault();
-            if (input.classList.contains('campo-percentual')) {
-              input.value = numeroParaPercentual(parseNumeroFlexivel(input.value));
-              if (!edicaoPrimeiraConsolidacaoAguardandoConfirmacao(input)) {
-                registrarEdicaoCampo(input);
-                atualizarCalculos();
-              }
-            }
-            if (input.id === 'dataConsolidacao' || input.classList.contains('campo-data-encargo')) {
-              ensureInputDate(input);
-            }
-            focusNextField(input);
-          }
-        });
-      });
-
 
       const btnGerarPdf = document.getElementById('btnGerarPdf');
       if (btnGerarPdf) {
