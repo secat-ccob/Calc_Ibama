@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_98 -->
+  <!-- Versão: simulador_consolidacao_debito_v_100 -->
 
   <style>
     :root {
@@ -1474,7 +1474,6 @@
     td.valor .criterio-detalhe-correcao { justify-content:flex-end; }
     .criterio-detalhe-correcao { min-height:28px !important; }
     .criterio-percentual-original [hidden], td.criterio-percentual-centralizado [hidden] { display:none !important; }
-    .criterio-poupanca-rotulo { display:block; margin-top:4px; white-space:normal; }
     .grupo-correcao-linha.criterio-detalhe-correcao .controle-encargo { min-height:0; padding:0; }
     td.percentual .grupo-correcao-linha.criterio-detalhe-correcao { padding-block:1px; }
     .criterio-controle-na-tabela { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px 7px; width:100%; margin:0; font-size:11px; font-weight:normal; }
@@ -1483,17 +1482,13 @@
     }
     .criterio-controle-na-tabela .opcao-encargo input { margin:0 2px 0 0; }
     .criterio-controle-na-tabela .criterio-pct-calculado { width:74px; padding:3px 4px; text-align:center; border:1px solid #b6c9c0; border-radius:3px; font-size:11px; }
+    .linha-juros-poupanca .criterio-controle-na-tabela .criterio-pct-calculado { padding:2px 4px; font-size:10.5px; }
     .criterio-controle-na-tabela .criterio-pct-calculado[readonly] { background:#eee; }
     .tabela-consolidacao td.percentual .criterio-controle-na-tabela { text-align:center; }
-    .criterio-inline-marcar { margin-left:7px; }
-    .criterio-inline-marcar input { vertical-align:middle; }
     .tabela-consolidacao .grupo-correcao-linha:not(.subcampo) .criterio-controle-na-tabela { min-height:24px; }
     .criterio-inline-seletor { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; vertical-align: middle; font-size: 11px; font-weight: normal; }
     .criterio-inline-seletor select, .criterio-linha-aux select { border: 1px solid #b6c9c0; border-radius: 3px; background: #fff; color: #1f2933; padding: 4px 5px; font-size: 11px; max-width: 100%; }
     .criterio-inline-seletor select { max-width: 165px; }
-    .criterio-inline-marcar { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; font-size: 11px; font-weight: normal; cursor: pointer; }
-    .criterio-poupanca-rotulo .criterio-inline-marcar { margin:0; }
-    .criterio-inline-marcar input { margin: 0; width: auto; }
     .criterio-linha-aux td { padding: 6px 10px !important; background: #f3f8f5 !important; }
     .criterio-linha-aux td.rotulo { font-weight: normal; font-size: 11px; text-align: left; }
     .criterio-linha-aux td.percentual { text-align: left !important; }
@@ -1502,10 +1497,9 @@
     .criterio-campos-aux input[type=text] { width: 112px; max-width: 100%; box-sizing: border-box; border: 1px solid #b6c9c0; border-radius: 3px; padding: 5px 6px; font-size: 12px; text-align: center; background: #fff; }
     .criterio-erro-inline { display: block; margin-top: 3px; font-size: 11px; color: #ac2020; font-weight: normal; white-space: normal; }
     .criterio-linha-aux .criterio-nota-inline { font-size: 10px; color: #535b59; white-space: normal; }
-    .criterio-inline-seletor, .criterio-inline-marcar { white-space: normal; }
+    .criterio-inline-seletor { white-space: normal; }
     @media(max-width:800px) {
       .criterio-inline-seletor { display: flex; margin: 5px 0 0; }
-      .criterio-inline-marcar { display: flex; margin: 5px 0 0; }
     }
   </style>
 </head>
@@ -1734,11 +1728,6 @@
               <td class="rotulo">(+)Juros da Poupança</td>
               <td class="percentual"><input id="percentualJurosPoupancaPrincipal" class="campo-tabela" readonly tabindex="-1" value="0,00%" /></td>
               <td class="valor valor-nao-editavel"><input id="valorJurosPoupancaPrincipal" class="campo-tabela" readonly tabindex="-1" value="0,00" /></td>
-            </tr>
-            <tr class="linha-destaque" id="linhaBaseSelicPrincipal" hidden style="display:none">
-              <td class="rotulo">(=)Base para a SELIC</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor valor-nao-editavel"><input id="baseSelicPrincipal" class="campo-tabela" readonly tabindex="-1" value="0,00" /></td>
             </tr>
             <tr class="linha-comum">
               <td class="rotulo">(+)SELIC</td>
@@ -3345,8 +3334,7 @@
       row.multaValor = roundMoneyValue(row.saldoAtualizado * (row.multaPct || 0) / 100);
       row.jurosValor = roundMoneyValue(row.saldoAtualizado * (row.jurosPct || 0) / 100);
       row.valorPoupanca = row.poupancaPct ? roundMoneyValue(row.saldoAtualizado * Number(row.poupancaPct) / 100) : 0;
-      row.baseSelicJudicial = row.incorporarPoupancaBaseSelic ? roundMoneyValue(row.saldoAtualizado + row.valorPoupanca) : row.saldoAtualizado;
-      row.selicValor = roundMoneyValue(row.baseSelicJudicial * (row.selicPct || 0) / 100);
+      row.selicValor = roundMoneyValue(row.saldoAtualizado * (row.selicPct || 0) / 100);
       const totalParcialLinha = roundMoneyValue(row.saldoAtualizado + row.multaValor + row.jurosValor + row.valorPoupanca + row.selicValor);
       row.encargosValor = roundMoneyValue(totalParcialLinha * (row.encargosPct || 0) / 100);
       row.valorConsolidado = roundMoneyValue(totalParcialLinha + row.encargosValor);
@@ -3474,7 +3462,6 @@
         <tr class="linha-comum"><td class="rotulo">(+)Multa</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorMulta" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorMulta || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(+)Juros</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorJuros" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorJuros || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(+)Juros da Poupança</td><td class="percentual percentual-texto">${numeroPercentualJudicial4(criterioLinhaValor(criteriosPrincipalAcumulado))}</td><td class="valor valor-nao-editavel"><input id="acumValorJurosPoupanca" class="campo-tabela" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorPoupanca || 0)}" readonly></td></tr>
-        ${criteriosPrincipalAcumulado?.poupanca?.ativa && criteriosPrincipalAcumulado?.selic?.incorporarPoupanca ? `<tr class="linha-destaque"><td class="rotulo">(=)Base para a SELIC</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumBaseSelicJudicial" class="campo-tabela" value="${numeroParaMoeda(dadosTcfaAcumulado?.baseSelicJudicial || 0)}" readonly></td></tr>` : ''}
         <tr class="linha-comum"><td class="rotulo">(+)SELIC</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorSelic" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorSelic || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-destaque"><td class="rotulo">(=)Total Parcial</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumTotalParcial" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.totalParcial || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(+)Encargos Legais</td><td class="percentual"><input id="acumPercentualEncargos" class="campo-tabela campo-percentual-acum" type="text" inputmode="decimal" value="${formatarPctNumero(dadosTcfaAcumulado?.percentualEncargos || 0)}"></td><td class="valor valor-nao-editavel"><input id="acumValorEncargos" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorEncargos || 0)}" readonly tabindex="-1"></td></tr>
@@ -3624,9 +3611,7 @@
       setValor('acumValorMulta', multa);
       setValor('acumValorJuros', juros);
       dadosTcfaAcumulado.valorPoupanca = jurosPoupanca;
-      dadosTcfaAcumulado.baseSelicJudicial = roundMoneyValue(saldoAtualizado + jurosPoupanca);
       setValor('acumValorJurosPoupanca', jurosPoupanca);
-      setValor('acumBaseSelicJudicial', dadosTcfaAcumulado.baseSelicJudicial);
       setValor('acumValorSelic', selic);
       setValor('acumTotalParcial', totalParcial);
       setValor('acumValorEncargos', encargos);
@@ -4524,7 +4509,7 @@
         ufir: { inicio:'', fim:'', manual:0, automatico:0, memoria:null },
         ipca: { modo:'sicafi', inicio:'', fim:'', sicafi:0, manual:0, automatico:0, memoria:null },
         poupanca: { ativa:false, modo:'automatico', inicio:'', fim:'', manual:null, automatico:0 },
-        selic: { metodo:'usual', inicio:'', fim:'', exclusiva:0, previa:0, incorporarPoupanca:false }
+        selic: { metodo:'usual', inicio:'', fim:'', exclusiva:0, previa:0 }
       };
     }
     function criteriosComplementaresNormalizados(valor) {
@@ -4669,20 +4654,6 @@
     function numeroPercentualJudicial4(p) {
       return Number(p||0).toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:4})+'%';
     }
-    function linhaOpcionalJudicial(descricao, percent, valor, destaque=false) {
-      return {descricao, percentual:percent, valor:numeroParaMoeda(valor), destaque, valorNegrito:true};
-    }
-    function inserirLinhasJudiciais(linhas, c, saldo, jurosPoupanca, baseSelic, valorSelic) {
-      if (!c?.poupanca?.ativa) return linhas;
-      const i=linhas.findIndex(l => normalizarTextoBusca(l.descricao).includes(normalizarTextoBusca('(+)SELIC')));
-      if(i<0) return linhas;
-      const pct=Number(c.poupanca.modo==='manual'?c.poupanca.manual:c.poupanca.automatico)||0;
-      const periodo=c.poupanca.inicio&&c.poupanca.fim?`De: ${c.poupanca.inicio} até ${c.poupanca.fim}: `:'';
-      const novas=[linhaOpcionalJudicial('(+)Juros da Poupança', periodo+numeroParaPercentual(pct), jurosPoupanca)];
-      if(c.selic.incorporarPoupanca) novas.push(linhaOpcionalJudicial('(=)Base para a SELIC','-',baseSelic,true));
-      linhas.splice(i,0,...novas);
-      return linhas;
-    }
     // Mantém edições ainda incompletas sem aplicar percentuais inválidos ao débito.
     const rascunhosCriteriosInline = new Map();
     // Os critérios ficam inseridos junto às linhas Correção Monetária, Juros e SELIC.
@@ -4735,10 +4706,9 @@
         const id = 'criterio-'+bloco+'-'+nome;
         return `<label class="texto-periodo" for="${esc(id)}">${rotulo}</label><input id="${esc(id)}" class="campo-data-encargo" type="text" data-criterio="${esc(bloco)}" data-criterio-campo="${nome}" value="${esc(valor)}" autocomplete="off" inputmode="numeric" maxlength="10" placeholder="00/00/0000" ${readonly ? 'readonly tabindex="-1"' : ''}>`;
       };
-      const percentual = (nome, valor, manual) =>
-        `<input class="criterio-pct-calculado" type="text" aria-label="Percentual de ${nome}" ${manual ? `data-criterio="${esc(bloco)}" data-criterio-campo="${nome}.manual"` : 'readonly tabindex="-1"'} inputmode="decimal" value="${valor == null ? '' : esc(numeroPercentualJudicial4(valor))}">`;
+      const percentual = (nome, valor, manual, formatar = numeroPercentualJudicial4) =>
+        `<input class="criterio-pct-calculado" type="text" aria-label="Percentual de ${nome}" ${manual ? `data-criterio="${esc(bloco)}" data-criterio-campo="${nome}.manual"` : 'readonly tabindex="-1"'} inputmode="decimal" value="${valor == null ? '' : esc(formatar(valor))}">`;
       const radio = (nome, valor, atual, rotulo) => `<label class="opcao-encargo"><input type="radio" name="criterio-${esc(bloco)}-${nome.replace('.', '-')}" data-criterio="${esc(bloco)}" data-criterio-campo="${nome}" value="${valor}" ${valor === atual ? 'checked' : ''}>${rotulo}</label>`;
-      const check = (nome, marcado, rotulo) => `<label class="criterio-inline-marcar no-print"><input type="checkbox" data-criterio="${esc(bloco)}" data-criterio-campo="${nome}" ${marcado ? 'checked' : ''}>${rotulo}</label>`;
       const normal = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
       // Remover os controles gerados ANTES de localizar as linhas evita encontrar
       // rótulos repetidos dentro dos próprios controles ao redesenhar a tabela.
@@ -4752,7 +4722,6 @@
       const juros = linhas.find(tr => normal(tr.querySelector('td.rotulo')?.textContent) === '(+)JUROS');
       let poupanca = encontrar('(+)Juros da Poupança');
       const selic = encontrar('(+)SELIC');
-      let baseSelic = encontrar('(=)Base para a SELIC');
       if (!correcao || !juros || !selic) return;
       const montar = (html) => {
         const d = document.createElement('div');
@@ -4815,7 +4784,7 @@
         const taxa = sicafi ? dados.memoria?.percentual : taxaIndiceCorrecao(c, indice);
         pct.appendChild(montar(campo(indice+'.inicio', exibido?.inicio || '', 'De:', sicafi)+
           campo(indice+'.fim', exibido?.fim || '', 'até', sicafi)+
-          percentual(indice, taxa, c.ipca.modo === 'manual')));
+          percentual(indice, taxa, c.ipca.modo === 'manual', numeroParaPercentual)));
         const valor = linha(valores);
         valor.dataset.valorIndiceCorrecao = indice;
         valor.textContent = sicafi && dados.memoria ? numeroParaMoeda(dados.memoria.valor) : '–';
@@ -4834,7 +4803,7 @@
         juros.insertAdjacentElement('afterend', poupanca);
       }
       poupanca.style.display = 'table-row';
-      const rotuloPoupanca = poupanca.querySelector('td.rotulo');
+      poupanca.classList.add('linha-juros-poupanca');
       const pctPoupanca = poupanca.querySelector('td.percentual');
       pctPoupanca.classList.add('criterio-percentual-centralizado');
       // Mantém o campo interno da tabela simples para os cálculos e o PDF.
@@ -4850,20 +4819,6 @@
         radio('poupanca.modo','automatico',c.poupanca.modo,'Automático')+
         radio('poupanca.modo','manual',c.poupanca.modo,'Manual')+
         percentual('poupanca', taxaPoupanca, poupancaManual)));
-      const incluirNaBase = document.createElement('div');
-      incluirNaBase.className = 'criterio-poupanca-rotulo criterio-gerado-inline';
-      incluirNaBase.innerHTML = check('selic.incorporarPoupanca',c.selic.incorporarPoupanca,'Incorporar juros da poupança à base da SELIC');
-      rotuloPoupanca.appendChild(incluirNaBase);
-      if (c.poupanca.ativa && c.selic.incorporarPoupanca && !baseSelic) {
-        const tr=document.createElement('tr');
-        tr.className='linha-destaque criterio-gerado-inline';
-        tr.innerHTML='<td class="rotulo">(=)Base para a SELIC</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input class="campo-simulado-nao-editavel" readonly tabindex="-1" value="0,00"></td>';
-        selic.insertAdjacentElement('beforebegin',tr);
-        baseSelic=tr;
-      }
-      if (baseSelic?.id === 'linhaBaseSelicPrincipal') {
-        baseSelic.style.display = c.poupanca.ativa && c.selic.incorporarPoupanca ? 'table-row' : 'none';
-      }
       // A SELIC mantém os modos e campos originais SICAFI / Automático / Manual.
       // Não é acrescentado seletor de metodologia nem período independente.
       const erro=document.createElement('div');
@@ -4972,7 +4927,6 @@
         if(c.selic.metodo==='exclusiva')row.selicPct=Number(c.selic.exclusiva||0);
         else row.selicPct=row.selicPctAnteriorJudicial;
         row.poupancaPct=c.poupanca.ativa ? Number(c.poupanca.modo==='manual'?c.poupanca.manual:c.poupanca.automatico||0) : 0;
-        row.incorporarPoupancaBaseSelic=!!(c.poupanca.ativa&&c.selic.incorporarPoupanca);
         recalcularLinhaComposicao(row);
       });
       dadosTcfaAcumulado.totaisComposicao=somarRowsComposicao(rows,false);
@@ -5063,7 +5017,6 @@
               if(row.selicPctAnteriorJudicial===undefined)row.selicPctAnteriorJudicial=Number(row.selicPct||0);
               row.selicPct=novo.selic.metodo==='exclusiva'?Number(novo.selic.exclusiva||0):row.selicPctAnteriorJudicial;
               row.poupancaPct=novo.poupanca.ativa?criterioLinhaValor(novo):0;
-              row.incorporarPoupancaBaseSelic=!!(novo.poupanca.ativa&&novo.selic.incorporarPoupanca);
               recalcularLinhaComposicao(row);
             });
             const atualizado=recomporDadosAcumuladoAtualizacao(d);
@@ -5176,9 +5129,7 @@
       const valorJuros = roundMoneyValue(saldoAtualizado * pctJuros);
       const criterio = criteriosPrincipalSimples;
       const jurosPoupanca = criterio?.poupanca?.ativa ? roundMoneyValue(saldoAtualizado * criterioLinhaValor(criterio) / 100) : 0;
-      const baseSelic = criterio?.poupanca?.ativa && criterio?.selic?.incorporarPoupanca
-        ? roundMoneyValue(saldoAtualizado + jurosPoupanca) : saldoAtualizado;
-      const valorSelic = roundMoneyValue(baseSelic * pctSelic);
+      const valorSelic = roundMoneyValue(saldoAtualizado * pctSelic);
       const totalParcial = roundMoneyValue(saldoAtualizado + valorMulta + valorJuros + jurosPoupanca + valorSelic);
       const valorEncargos = roundMoneyValue(totalParcial * pctEncargos);
       const valorConsolidado = roundMoneyValue(totalParcial + valorEncargos);
@@ -5202,9 +5153,6 @@
       setValor('valorSelic', valorSelic);
       setPercentual('percentualJurosPoupancaPrincipal', criterio?.poupanca?.ativa ? criterioLinhaValor(criterio) : 0);
       setValor('valorJurosPoupancaPrincipal', jurosPoupanca);
-      setValor('baseSelicPrincipal', baseSelic);
-      const linhaBaseSelic = document.getElementById('linhaBaseSelicPrincipal');
-      if (linhaBaseSelic) linhaBaseSelic.style.display = criterio?.poupanca?.ativa && criterio?.selic?.incorporarPoupanca ? 'table-row' : 'none';
       setValor('totalParcial', totalParcial);
       setValor('valorEncargos', valorEncargos);
       setValor('valorConsolidado', valorConsolidado);
@@ -5388,7 +5336,6 @@
             { descricao: '(+)Juros', percentual: '-', valor: valorCampo('acumValorJuros'), destaque: false, valorNegrito: true },
             ...(criteriosPrincipalAcumulado?.poupanca?.ativa ? [
               {descricao:'(+)Juros da Poupança',percentual:`De: ${criteriosPrincipalAcumulado.poupanca.inicio} até ${criteriosPrincipalAcumulado.poupanca.fim}: ${numeroParaPercentual(criterioLinhaValor(criteriosPrincipalAcumulado))}`,valor:valorCampo('acumValorJurosPoupanca'),destaque:false,valorNegrito:true},
-              ...(criteriosPrincipalAcumulado.selic.incorporarPoupanca?[{descricao:'(=)Base para a SELIC',percentual:'-',valor:valorCampo('acumBaseSelicJudicial'),destaque:true,valorNegrito:true}]:[])
             ]:[]),
             { descricao: '(+)SELIC', percentual: criteriosPrincipalAcumulado?.selic?.metodo==='exclusiva'
               ? `Exclusiva de ${criteriosPrincipalAcumulado.selic.inicio} até ${criteriosPrincipalAcumulado.selic.fim}: ${numeroPercentualJudicial4(criteriosPrincipalAcumulado.selic.exclusiva)}`
@@ -5424,7 +5371,6 @@
           { descricao: '(+)Juros', percentual: valorCampo('percentualJuros'), valor: valorCampo('valorJuros'), destaque: false, valorNegrito: true },
           ...(criteriosPrincipalSimples?.poupanca?.ativa ? [
             {descricao:'(+)Juros da Poupança',percentual:`De: ${criteriosPrincipalSimples.poupanca.inicio} até ${criteriosPrincipalSimples.poupanca.fim}: ${numeroPercentualJudicial4(criterioLinhaValor(criteriosPrincipalSimples))}`,valor:valorCampo('valorJurosPoupancaPrincipal'),destaque:false,valorNegrito:true},
-            ...(criteriosPrincipalSimples.selic.incorporarPoupanca?[{descricao:'(=)Base para a SELIC',percentual:'-',valor:valorCampo('baseSelicPrincipal'),destaque:true,valorNegrito:true}]:[])
           ] : []),
           { descricao: '(+)SELIC', percentual: percentualEncargoParaPdf('selic'), valor: valorCampo('valorSelic'), destaque: false, valorNegrito: true },
           { descricao: '(=)Total Parcial', percentual: '-', valor: valorCampo('totalParcial'), destaque: true, valorNegrito: true },
@@ -6000,15 +5946,13 @@
       c.valorJuros = roundMoneyValue(c.saldoAtualizado * (Number(c.percentualJuros || 0) / 100));
       const opt = c.criteriosComplementares;
       c.valorJurosPoupanca = opt?.poupanca?.ativa ? roundMoneyValue(c.saldoAtualizado * criterioLinhaValor(opt) / 100) : 0;
-      c.baseSelic = opt?.poupanca?.ativa && opt?.selic?.incorporarPoupanca
-        ? roundMoneyValue(c.saldoAtualizado + c.valorJurosPoupanca) : c.saldoAtualizado;
       if (opt?.selic?.metodo === 'exclusiva') {
         c.percentualSelic = Number(opt.selic.exclusiva || 0);
         c.dataInicioSelic=opt.selic.inicio;
         c.dataFimSelic=opt.selic.fim;
       }
       else if (opt?.selic?._exclusivaJaUsada) c.percentualSelic = Number(opt.selic.previa || 0);
-      c.valorSelic = roundMoneyValue(c.baseSelic * (Number(c.percentualSelic || 0) / 100));
+      c.valorSelic = roundMoneyValue(c.saldoAtualizado * (Number(c.percentualSelic || 0) / 100));
       c.totalParcial = roundMoneyValue(c.saldoAtualizado + c.valorMulta + c.valorJuros + c.valorJurosPoupanca + c.valorSelic);
       c.valorEncargos = roundMoneyValue(c.totalParcial * (Number(c.percentualEncargos || 0) / 100));
       c.valorConsolidado = roundMoneyValue(c.totalParcial + c.valorEncargos);
@@ -6041,7 +5985,6 @@
           { descricao: '(+)Juros', percentual: numeroParaPercentual(c.percentualJuros), valor: numeroParaMoeda(c.valorJuros), destaque: false, valorNegrito: true },
           ...(c.criteriosComplementares?.poupanca?.ativa ? [
             { descricao: '(+)Juros da Poupança', percentual: `De: ${c.criteriosComplementares.poupanca.inicio} até ${c.criteriosComplementares.poupanca.fim}: ${numeroPercentualJudicial4(criterioLinhaValor(c.criteriosComplementares))}`, valor: numeroParaMoeda(c.valorJurosPoupanca), destaque:false, valorNegrito:true },
-            ...(c.criteriosComplementares.selic.incorporarPoupanca ? [{descricao:'(=)Base para a SELIC',percentual:'-',valor:numeroParaMoeda(c.baseSelic),destaque:true,valorNegrito:true}]:[])
           ] : []),
           { descricao: '(+)SELIC', percentual: c.dataInicioSelic && c.dataFimSelic ? `De: ${c.dataInicioSelic} até ${c.dataFimSelic}: ${numeroParaPercentual(c.percentualSelic)}` : numeroParaPercentual(c.percentualSelic), valor: numeroParaMoeda(c.valorSelic), destaque: false, valorNegrito: true },
           { descricao: '(=)Total Parcial', percentual: '-', valor: numeroParaMoeda(c.totalParcial), destaque: true, valorNegrito: true },
@@ -6115,7 +6058,6 @@
       const selic = Number(estado.valorSelic ?? total.selicValor ?? 0);
       const poupanca = Number(estado.valorPoupanca ?? total.valorPoupanca ?? 0);
       const criterioJudicial = estado.criteriosComplementares || null;
-      const baseSelicJudicial = roundMoneyValue(saldoAtualizado + poupanca);
       const totalParcial = Number(estado.totalParcial ?? roundMoneyValue(saldoAtualizado + multa + juros + poupanca + selic));
       const pctEncargos = Number(estado.percentualEncargos ?? 0);
       const encargos = Number(estado.valorEncargos ?? roundMoneyValue(totalParcial * pctEncargos / 100));
@@ -6143,7 +6085,6 @@
           { descricao: '(+)Juros', percentual: '-', valor: numeroParaMoeda(juros), destaque: false, valorNegrito: true },
           ...(criterioJudicial?.poupanca?.ativa ? [
             {descricao:'(+)Juros da Poupança',percentual:`De: ${criterioJudicial.poupanca.inicio} até ${criterioJudicial.poupanca.fim}: ${numeroPercentualJudicial4(criterioLinhaValor(criterioJudicial))}`,valor:numeroParaMoeda(poupanca),destaque:false,valorNegrito:true},
-            ...(criterioJudicial.selic.incorporarPoupanca?[{descricao:'(=)Base para a SELIC',percentual:'-',valor:numeroParaMoeda(baseSelicJudicial),destaque:true,valorNegrito:true}]:[])
           ]:[]),
           { descricao: '(+)SELIC', percentual: criterioJudicial?.selic?.metodo==='exclusiva'
             ? `Exclusiva de ${criterioJudicial.selic.inicio} até ${criterioJudicial.selic.fim}: ${numeroPercentualJudicial4(criterioJudicial.selic.exclusiva)}`
@@ -6447,7 +6388,7 @@
         const sapiens = roundMoneyValue(saldoParcial * pctSapiens / 100);
         const correcao = total.correcaoValor;
         const saldoAtualizado = roundMoneyValue(saldoParcial - sapiens + correcao);
-        const totalParcial = roundMoneyValue(saldoAtualizado + total.multaValor + total.jurosValor + total.selicValor);
+        const totalParcial = roundMoneyValue(saldoAtualizado + total.multaValor + total.jurosValor + total.valorPoupanca + total.selicValor);
         const pctEncargos = Number(estadoBase.percentualEncargos ?? 0);
         const encargos = total.encargosValor;
         return dadosPdfAcumuladoDeEstado({
@@ -6681,6 +6622,7 @@
         row.selicPctManual = row.selicPct;
         row.multaValor = roundMoneyValue(row.saldoAtualizado * row.multaPct / 100);
         row.jurosValor = roundMoneyValue(row.saldoAtualizado * row.jurosPct / 100);
+        row.valorPoupanca = roundMoneyValue(row.saldoAtualizado * Number(row.poupancaPct || 0) / 100);
         row.selicValor = roundMoneyValue(row.saldoAtualizado * row.selicPct / 100);
       });
 
@@ -6701,7 +6643,7 @@
         ? roundMoneyValue(saldoParcial * pctSapiens / 100)
         : valorNumeroLinha(anterior, 'Amortização sobre o Saldo Parcial');
       const saldoAtualizado = roundMoneyValue(saldoParcial - amortizacaoSapiens + totais.correcaoValor);
-      const totalParcial = roundMoneyValue(saldoAtualizado + totais.multaValor + totais.jurosValor + totais.selicValor);
+      const totalParcial = roundMoneyValue(saldoAtualizado + totais.multaValor + totais.jurosValor + totais.valorPoupanca + totais.selicValor);
       // Os encargos individuais são calculados pelos percentuais de cada débito.
       const encargos = totais.encargosValor;
       const dados = dadosPdfAcumuladoDeEstado({
@@ -6709,6 +6651,9 @@
         dataConsolidacao: memoria.dataConsolidacao,
         rows: anteriores,
         totalComposicao: totais,
+        criteriosComplementares: anterior.criteriosComplementares?.poupanca?.ativa
+          ? {...novosCriteriosComplementares(), poupanca: {...anterior.criteriosComplementares.poupanca}}
+          : null,
         valorPrincipal: principal,
         somatorioAmortizacao: somatorio,
         valorPosAmortizacao,
@@ -7450,7 +7395,6 @@
             row.selicPctAnteriorJudicial=ref?.selicPctAnteriorJudicial ?? row.selicPct;
             if(config.selic.metodo==='exclusiva')row.selicPct=Number(config.selic.exclusiva||0);
             row.poupancaPct=config.poupanca.ativa?criterioLinhaValor(config):0;
-            row.incorporarPoupancaBaseSelic=!!(config.poupanca.ativa&&config.selic.incorporarPoupanca);
             recalcularLinhaComposicao(row);
           });
           Object.assign(novo,recomporDadosAcumuladoAtualizacao(novo));
@@ -7558,7 +7502,6 @@
           else if (Number.isFinite(Number(atual.correcaoPct))) delete row.taxasIndicesCorrecao;
           row.selicPctAnteriorJudicial = atual.selicPctAnteriorJudicial;
           row.poupancaPct=Number(atual.poupancaPct || 0);
-          row.incorporarPoupancaBaseSelic=!!atual.incorporarPoupancaBaseSelic;
           if (Number.isFinite(Number(atual.jurosPct))) row.jurosPct = Number(atual.jurosPct);
           row.encargosPct = percentualEncargos;
           if (modoComposicaoAtualizacao(dados, 'multa') === 'automatico') {
@@ -8451,7 +8394,7 @@
             const yIndice = y - 22 - 11 * i;
             const item = discriminada ? criterios?.[indice] : criterios?.[indice]?.memoria;
             const {inicio, fim} = item || {};
-            const taxa = discriminada ? numeroPercentualJudicial4(taxaIndiceCorrecao(criterios, indice))
+            const taxa = discriminada ? numeroParaPercentual(taxaIndiceCorrecao(criterios, indice))
               : item ? numeroParaPercentual(item.percentual) : '-';
             const texto = inicio && fim ? `De: ${inicio} até ${fim}: ${taxa}` : taxa;
             const valor = discriminada ? valores[indice] : item?.valor;
