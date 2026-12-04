@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_100 -->
+  <!-- Versão: simulador_consolidacao_debito_v_101 -->
 
   <style>
     :root {
@@ -1095,6 +1095,30 @@
     .erro-lancamento-pagamento { min-height: 17px; margin-top: 8px; color: #a11919; font-size: 12px; }
     .acoes-lancamento-pagamento { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
 
+    #modalLancamentoPagamento [hidden], .linha-tempo-pagamentos[hidden] { display:none !important; }
+    .caixa-lancamento-pagamento { max-height: calc(100dvh - 44px); overflow:auto; }
+    .caixa-lancamento-pagamento.pagamento-amplo { width:min(780px, 95vw); }
+    .escolha-pagamento, .opcoes-exibicao-pagamento { display:grid; gap:10px; }
+    .aviso-data-pagamentos { margin:0 0 12px; font-size:13px; color:#1f4e79; }
+    .grupo-pagamento { margin:0 0 10px; padding:10px; border:1px solid #cedbd3; border-radius:5px; min-width:0; }
+    .grupo-pagamento legend { font-weight:bold; font-size:13px; }
+    .grupo-pagamento .campo-valor-pagamento { display:block; margin-top:4px; }
+    .grupo-pagamento .campo-data { width:145px; text-align:center; }
+    .modos-grupo-pagamento, .acoes-grupos-pagamento { display:flex; flex-wrap:wrap; gap:8px; }
+    .modos-grupo-pagamento { margin:10px 0; font-size:13px; }
+    .acoes-grupos-pagamento { margin-right:auto; }
+    .acoes-lancamento-pagamento { flex-wrap:wrap; }
+    .linha-taxas-pagamento { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:12px; align-items:end; }
+    .linha-taxas-pagamento label { display:grid; gap:3px; }
+    .linha-taxas-pagamento input, #dataFinalPagamentos { width:112px; text-align:center; padding:5px; border:1px solid #a9b9b0; border-radius:4px; }
+    .valor-pagamento-editavel { display:inline-flex; gap:8px; align-items:center; margin:8px 0 12px; font-size:12px; }
+    .valor-pagamento-editavel input { width:110px; padding:5px; border:1px solid #a9b9b0; border-radius:4px; text-align:right; }
+    .linha-tempo-pagamentos { flex:none; display:flex; align-items:center; gap:6px; padding:4px 16px; overflow-x:auto; background:#f3f8f5; border-bottom:1px solid #cedbd3; }
+    .linha-tempo-pagamentos button { flex:none; white-space:nowrap; padding:4px 9px; border:1px solid transparent; border-radius:14px; background:transparent; color:#245042; font-size:11px; cursor:pointer; transition:background .18s,color .18s; }
+    .linha-tempo-pagamentos button[aria-current="step"] { background:#1f6f54; color:#fff; }
+    .linha-tempo-pagamentos button:focus-visible { outline:2px solid #1f6f54; outline-offset:1px; }
+    @media print { .linha-tempo-pagamentos { display:none; } }
+
     .modal-progresso-pdf {
       position: fixed;
       inset: 0;
@@ -1522,6 +1546,7 @@
       </nav>
     </div>
   </header>
+  <nav id="linhaTempoPagamentos" class="linha-tempo-pagamentos no-print" aria-label="Linha do tempo dos pagamentos" hidden></nav>
 
   <main>
     <section class="ferramenta-consolidacao" aria-label="Simulador de consolidação">
@@ -1583,10 +1608,31 @@
         <div class="caixa-lancamento-pagamento" role="dialog" aria-modal="true" aria-labelledby="tituloLancamentoPagamento">
           <button type="button" id="btnFecharLancamentoPagamento" class="fechar-lancamento-pagamento" aria-label="Fechar janela">×</button>
           <div id="tituloLancamentoPagamento" class="titulo-lancamento-pagamento">Lançamento de pagamento em 00/00/0000</div>
+          <div data-etapa-pagamento="escolha" class="escolha-pagamento">
+            <button type="button" class="btn btn-primary" id="btnPagamentoNaData"></button>
+            <button type="button" class="btn" id="btnPagamentoDatasDiversas">Simular entrada de pagamento em datas diversas</button>
+          </div>
+          <div data-etapa-pagamento="unico" hidden>
           <label id="rotuloValorPagamento" class="rotulo-valor-pagamento" for="campoValorLancamentoPagamento">Valor do pagamento em 00/00/0000</label>
           <input id="campoValorLancamentoPagamento" class="campo-valor-pagamento" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00" />
+          </div>
+          <div data-etapa-pagamento="diversos" hidden>
+            <p id="avisoDataPagamentos" class="aviso-data-pagamentos"></p>
+            <div id="gruposPagamento"></div>
+          </div>
+          <div data-etapa-pagamento="exibicao" class="opcoes-exibicao-pagamento" hidden>
+            <label id="opcaoPagamentoFinal"><input type="radio" name="exibicaoPagamentos" value="final"> Mostrar apenas a consolidação em</label>
+            <input class="campo-data" id="dataFinalPagamentos" type="text" inputmode="numeric" maxlength="10" aria-label="Data da consolidação final">
+            <label><input type="radio" name="exibicaoPagamentos" value="apos"> <span>Mostrar consolidações após cada pagamento</span></label>
+            <label><input type="radio" name="exibicaoPagamentos" value="ambas"> <span>Mostrar consolidações antes e após cada pagamento</span></label>
+          </div>
           <div id="erroLancamentoPagamento" class="erro-lancamento-pagamento" role="alert" aria-live="polite"></div>
           <div class="acoes-lancamento-pagamento">
+            <div id="acoesGruposPagamento" class="acoes-grupos-pagamento" hidden>
+              <button type="button" class="btn" id="btnAdicionarPagamento">Adicionar</button>
+              <button type="button" class="btn" id="btnRemoverPagamento">Remover</button>
+            </div>
+            <button type="button" class="btn" id="btnVoltarPagamento" hidden>Voltar</button>
             <button type="button" class="btn btn-primary" id="btnConfirmarLancamentoPagamento">Lançar</button>
             <button type="button" class="btn" id="btnCancelarLancamentoPagamento">Cancelar</button>
           </div>
@@ -1771,7 +1817,7 @@
         <div id="areaAtualizacoesSimples" class="area-atualizacoes"></div>
 
         <div class="acoes-atualizacao no-print" id="acoesAtualizacaoSimples">
-          <button type="button" class="btn btn-lancar-pagamento" id="btnLancarPagamentoSimples">Simular entrada de pagamento em 00/00/0000</button>
+          <button type="button" class="btn btn-lancar-pagamento" id="btnLancarPagamentoSimples">Simular entrada de pagamento</button>
           <button type="button" class="btn" id="btnAdicionarAtualizacaoSimples">Adicionar atualização</button>
           <button type="button" class="btn" id="btnRemoverAtualizacaoSimples">Remover atualização</button>
           <button type="button" class="btn btn-primary" id="btnGerarPdfConsolidadoSimples">Gerar PDF consolidado (todas as simulações)</button>
@@ -1877,7 +1923,7 @@
           <div id="areaAtualizacoesAcumulado" class="area-atualizacoes"></div>
 
           <div class="acoes-atualizacao no-print" id="acoesAtualizacaoAcumulado">
-            <button type="button" class="btn btn-lancar-pagamento" id="btnLancarPagamentoAcumulado">Simular entrada de pagamento em 00/00/0000</button>
+            <button type="button" class="btn btn-lancar-pagamento" id="btnLancarPagamentoAcumulado">Simular entrada de pagamento</button>
           <button type="button" class="btn" id="btnAdicionarAtualizacaoAcumulado">Adicionar atualização</button>
             <button type="button" class="btn" id="btnRemoverAtualizacaoAcumulado">Remover atualização</button>
             <button type="button" class="btn btn-primary" id="btnGerarPdfConsolidadoAcumulado">Gerar PDF consolidado (todas as simulações)</button>
@@ -2278,6 +2324,7 @@
             } else {
               atualizarStatusMemoriaAtualizacaoConformeDados(atualizado);
             }
+            atualizado._etapaPagamento = simulacoesAdicionais[i]?._etapaPagamento;
             simulacoesAdicionais[i] = atualizado;
           } catch (erro) {
             marcarAtualizacoesPosterioresParaReprocessar(i - 1);
@@ -4429,7 +4476,7 @@
       try { input.setSelectionRange(posicao, posicao); } catch (_) {}
     }
 
-    function ensureInputDate(input) {
+    function ensureInputDate(input, avisar = null) {
       const raw = (input.value || '').trim();
       if (!raw) return true;
 
@@ -4446,8 +4493,8 @@
 
       const m = tmp.match(/^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/);
       if (!m) {
-        input.value = '';
-        showAlert('Data inválida. Use dd/mm/aaaa.', 'erro');
+        if (avisar) avisar('Data inválida. Use DD/MM/AAAA.');
+        else { input.value = ''; showAlert('Data inválida. Use dd/mm/aaaa.', 'erro'); }
         return false;
       }
 
@@ -4466,8 +4513,8 @@
         dt.getDate() === dia;
 
       if (!dataValida) {
-        input.value = '';
-        showAlert('Data inválida. Use dd/mm/aaaa.', 'erro');
+        if (avisar) avisar('Data inválida. Use DD/MM/AAAA.');
+        else { input.value = ''; showAlert('Data inválida. Use dd/mm/aaaa.', 'erro'); }
         return false;
       }
 
@@ -4475,13 +4522,13 @@
       hoje.setHours(0, 0, 0, 0);
       dt.setHours(0, 0, 0, 0);
       if (dt.getTime() > hoje.getTime()) {
-        input.value = '';
-        showAlert('Data não pode ser futura.', 'erro');
+        if (avisar) avisar('A data não pode ser posterior à data de hoje.');
+        else { input.value = ''; showAlert('Data não pode ser futura.', 'erro'); }
         return false;
       }
 
       input.value = `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${String(ano).padStart(4, '0')}`;
-      clearAlert();
+      if (!avisar) clearAlert();
       return true;
     }
 
@@ -5691,7 +5738,17 @@
       Object.assign(novo, metadados || {});
       inicializarMetadadosEncargoAtualizacaoSimples(novo, novo.modoMulta === 'automatica' || novo.modoSelic === 'sicalc' ? 'automatica' : 'manual');
       atualizarStatusMemoriaAtualizacaoConformeDados(novo);
-      simulacoesAdicionais[indice] = novo;
+      if (anterior.consolidacaoPG && anterior._etapaPagamento) {
+        novo._edicoesPagamento = {...anterior._edicoesPagamento};
+        const camposAntes = dadosSimplesParaCampos(anterior);
+        for (const chave of ['percentualMulta','percentualSelic','dataInicioMulta','dataFimMulta','dataInicioSelic','dataFimSelic']) {
+          if (campos[chave] !== camposAntes[chave]) novo._edicoesPagamento[chave] = campos[chave];
+        }
+        salvarAtualizacaoAlterada(indice, novo);
+      } else {
+        novo._etapaPagamento = anterior._etapaPagamento;
+        simulacoesAdicionais[indice] = novo;
+      }
     }
 
     async function aplicarModoAutomaticoEncargoAtualizacao(indice, tipo, opcoes = {}) {
@@ -6159,8 +6216,7 @@
       return dados;
     }
 
-    function criarConsolidacaoPagamento(valorPagamento, dataPagamento, indiceDestino = null) {
-      const origem = obterConsolidacaoVigenteParaPagamento(indiceDestino);
+    function criarConsolidacaoPagamento(valorPagamento, dataPagamento, indiceDestino = null, origem = obterConsolidacaoVigenteParaPagamento(indiceDestino)) {
       if (!origem) throw new Error('Não foi possível localizar a consolidação anterior.');
       if (origem.consolidacaoPG) throw new Error('Adicione uma atualização antes de lançar outro pagamento.');
       if (!parseDataPtBr(dataPagamento) || dataPagamento !== String(origem.dataConsolidacao || '')) {
@@ -6283,13 +6339,10 @@
 
     function atualizarEstadoBotaoPagamento() {
       const tipo = getTipoDebitoSelecionado();
-      const vigentePG = !!simulacoesAdicionais[simulacoesAdicionais.length - 1]?.consolidacaoPG;
-      const data = obterDataConsolidacaoAnteriorParaAtualizacao();
       ['btnLancarPagamentoSimples', 'btnLancarPagamentoAcumulado'].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
-        btn.style.display = vigentePG ? 'none' : '';
-        btn.textContent = `Simular entrada de pagamento em ${parseDataPtBr(data) ? data : '00/00/0000'}`;
+        btn.textContent = 'Simular entrada de pagamento';
       });
     }
 
@@ -6303,13 +6356,12 @@
         showToast('Carregue a memória de cálculo do TCFA acumulado antes de lançar um pagamento.', 'error');
         return;
       }
-      if (simulacoesAdicionais[simulacoesAdicionais.length - 1]?.consolidacaoPG) return;
       const data = obterDataConsolidacaoAnteriorParaAtualizacao();
       if (!parseDataPtBr(data)) {
         showToast('Informe uma data de consolidação válida antes de lançar o pagamento.', 'error');
         return;
       }
-      dadosPagamentoModal = { data };
+      dadosPagamentoModal = { data, tipo, elementosBloqueados: [] };
       focoAnteriorPagamento = document.activeElement;
       const modal = document.getElementById('modalLancamentoPagamento');
       const valor = document.getElementById('campoValorLancamentoPagamento');
@@ -6319,10 +6371,23 @@
       valor.value = '';
       modal.classList.add('ativo');
       modal.setAttribute('aria-hidden', 'false');
-      valor.focus();
+      const mesmoDia = document.getElementById('btnPagamentoNaData');
+      mesmoDia.textContent = `Simular entrada de pagamento em ${data}`;
+      mesmoDia.disabled = Boolean(simulacoesAdicionais.at(-1)?.consolidacaoPG);
+      document.getElementById('gruposPagamento').replaceChildren();
+      for (let elemento = modal; elemento && elemento !== document.body; elemento = elemento.parentElement) {
+        for (const irmao of elemento.parentElement.children) {
+          if (irmao === elemento || irmao.inert) continue;
+          irmao.inert = true;
+          dadosPagamentoModal.elementosBloqueados.push(irmao);
+        }
+      }
+      mostrarEtapaPagamento('escolha');
     }
 
     function fecharModalLancamentoPagamento() {
+      if (dadosPagamentoModal?.processando) return;
+      for (const elemento of dadosPagamentoModal?.elementosBloqueados || []) elemento.inert = false;
       const modal = document.getElementById('modalLancamentoPagamento');
       modal.classList.remove('ativo');
       modal.setAttribute('aria-hidden', 'true');
@@ -6332,7 +6397,9 @@
     }
 
     function confirmarLancamentoPagamento() {
-      if (!dadosPagamentoModal) return;
+      if (!dadosPagamentoModal || dadosPagamentoModal.processando) return;
+      if (['diversos','exibicao'].includes(dadosPagamentoModal.etapa)) return confirmarPagamentosEmDatasDiversas();
+      if (dadosPagamentoModal.etapa !== 'unico') return;
       const campo = document.getElementById('campoValorLancamentoPagamento');
       const erroCampo = document.getElementById('erroLancamentoPagamento');
       const valor = moedaParaNumero(campo.value);
@@ -6349,12 +6416,374 @@
       }
     }
 
-    async function criarAtualizacaoAutomatica(dataNova, indiceDestino = null) {
-      const tipo = getTipoDebitoSelecionado();
-      const anterior = Number.isInteger(indiceDestino)
+    function mostrarEtapaPagamento(etapa) {
+      const estado = dadosPagamentoModal;
+      estado.etapa = etapa;
+      const titulos = {
+        escolha: 'Simular entrada de pagamento',
+        unico: `Lançamento de pagamento em ${estado.data}`,
+        diversos: 'Lançamento de pagamento em datas diversas',
+        exibicao: 'Exibição das consolidações'
+      };
+      document.getElementById('tituloLancamentoPagamento').textContent = titulos[etapa];
+      document.querySelectorAll('[data-etapa-pagamento]').forEach(painel => {
+        painel.hidden = painel.dataset.etapaPagamento !== etapa;
+      });
+      document.querySelector('.caixa-lancamento-pagamento').classList.toggle('pagamento-amplo', etapa === 'diversos');
+      document.getElementById('btnConfirmarLancamentoPagamento').hidden = etapa === 'escolha';
+      document.getElementById('acoesGruposPagamento').hidden = etapa !== 'diversos';
+      document.getElementById('btnVoltarPagamento').hidden = !['unico','diversos','exibicao'].includes(etapa);
+      document.getElementById('erroLancamentoPagamento').textContent = '';
+      const painel = document.querySelector(`[data-etapa-pagamento="${etapa}"]`);
+      painel.querySelector('button:not(:disabled), input:not(:disabled)')?.focus();
+    }
+
+    const taxasMemoriaPagamento = {
+      percentualDesconto: 'Desconto', percentualCorrecaoMonetaria: 'Correção monetária',
+      percentualSapiens: 'Amortização sobre o saldo parcial', percentualMulta: 'Multa',
+      percentualJuros: 'Juros', percentualSelic: 'SELIC', percentualEncargos: 'Encargos legais'
+    };
+    const taxasComponentePagamento = {
+      correcaoPct: 'Correção monetária', multaPct: 'Multa', jurosPct: 'Juros', selicPct: 'SELIC'
+    };
+
+    function renderizarTaxasPagamento(grupo, memoria, tipo) {
+      const destino = grupo.querySelector('.taxas-pagamento');
+      destino.replaceChildren();
+      const criarLinha = (rotulo, campos, dados) => {
+        const linha = document.createElement('div');
+        linha.className = 'linha-taxas-pagamento';
+        linha.setAttribute('aria-label', rotulo);
+        if (rotulo) {
+          const titulo = document.createElement('strong');
+          titulo.textContent = rotulo;
+          linha.append(titulo);
+        }
+        for (const [chave, nome] of Object.entries(campos)) {
+          const label = document.createElement('label');
+          label.textContent = nome;
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.inputMode = 'decimal';
+          input.value = numeroParaPercentual(dados[chave] || 0);
+          const exibido = input.value;
+          const original = dados[chave];
+          input.addEventListener('focus', () => input.select());
+          input.addEventListener('input', () => { input.value = input.value.replace(/[^0-9,.%]/g, ''); });
+          input.addEventListener('blur', () => { input.value = numeroParaPercentual(parseNumeroFlexivel(input.value)); });
+          label.append(input);
+          linha.append(label);
+          grupo.leitoresTaxas.push(() => { dados[chave] = input.value === exibido ? original : parseNumeroFlexivel(input.value); });
+        }
+        destino.append(linha);
+      };
+      grupo.leitoresTaxas = [];
+      const campos = {...taxasMemoriaPagamento};
+      if (memoria.indicesCorrecao || tipo === 'TCFA_ACUMULADO') delete campos.percentualCorrecaoMonetaria;
+      if (tipo === 'TCFA_ACUMULADO') {
+        for (const chave of ['percentualMulta','percentualSelic','percentualJuros']) delete campos[chave];
+      }
+      criarLinha('', campos, memoria);
+      const indices = memoria.indicesCorrecao;
+      if (indices) {
+        const camposIndices = {};
+        const valores = {};
+        for (const [indice, dados] of Object.entries(indices)) {
+          camposIndices[indice] = indice === 'ufir' ? 'UFIR' : 'IPCA-E';
+          valores[indice] = dados.percentual;
+        }
+        criarLinha('', camposIndices, valores);
+        grupo.leitoresTaxas.push(() => {
+          for (const indice of Object.keys(indices)) indices[indice].percentual = valores[indice];
+        });
+      }
+      for (const row of memoria.rows || []) criarLinha(`Débito ${row.debito}`, taxasComponentePagamento, row);
+    }
+
+    function adicionarGrupoPagamento() {
+      const estado = dadosPagamentoModal;
+      const lista = document.getElementById('gruposPagamento');
+      const numero = lista.children.length + 1;
+      const grupo = document.createElement('fieldset');
+      grupo.className = 'grupo-pagamento';
+      grupo.innerHTML = `<legend>Pagamento ${numero}</legend>
+        <label class="rotulo-valor-pagamento">Data do pagamento
+          <input class="campo-valor-pagamento campo-data" data-data-pagamento type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/AAAA">
+        </label>
+        <label class="rotulo-valor-pagamento">Valor do pagamento
+          <input class="campo-valor-pagamento" data-valor-pagamento type="text" inputmode="numeric" placeholder="0,00">
+        </label>
+        <div class="modos-grupo-pagamento">
+          <label><input type="radio" name="indicesPagamento${numero}" value="memoria"> Usar índices de nova memória</label>
+          <label><input type="radio" name="indicesPagamento${numero}" value="automatico" checked> Calcular índices automaticamente</label>
+        </div>
+        <div class="btnbar"><button class="btn" type="button" data-anexar-pagamento disabled>Carregar memória de cálculo (PDF)</button>
+          <span class="upload-status" role="status"></span></div>
+        <input type="file" accept=".pdf,application/pdf" hidden>
+        <div class="taxas-pagamento" hidden></div>`;
+      lista.append(grupo);
+      const data = grupo.querySelector('[data-data-pagamento]');
+      data.value = numero === 1 ? estado.data : '';
+      prepararEdicaoParcialData(data);
+      data.addEventListener('input', () => {
+        maskDateDdMmYyyyRealtime(data);
+        if (grupo.memoria) {
+          const confere = grupo.memoria.dados.dataConsolidacao === data.value;
+          status.textContent = confere ? 'CARREGADO' : 'DATA DIFERENTE DA MEMÓRIA';
+          status.classList.toggle('ok', confere);
+        }
+      });
+      const valor = grupo.querySelector('[data-valor-pagamento]');
+      valor.addEventListener('input', () => { valor.value = formatMoneyDigitsString(valor.value.replace(/\D/g, '')); });
+      const arquivo = grupo.querySelector('input[type=file]');
+      const carregar = grupo.querySelector('[data-anexar-pagamento]');
+      const status = grupo.querySelector('[role=status]');
+      const taxas = grupo.querySelector('.taxas-pagamento');
+      grupo.addEventListener('change', event => {
+        if (event.target.type !== 'radio') return;
+        const usarMemoria = event.target.value === 'memoria';
+        carregar.disabled = !usarMemoria;
+        taxas.hidden = !usarMemoria || !grupo.memoria;
+      });
+      carregar.addEventListener('click', () => { arquivo.value = ''; arquivo.click(); });
+      arquivo.addEventListener('change', async () => {
+        if (!arquivo.files[0]) return;
+        grupo.memoria = null;
+        taxas.hidden = true;
+        status.textContent = 'CARREGANDO...';
+        const leitura = Symbol();
+        grupo.leitura = leitura;
+        try {
+          const modelo = await extrairModeloPDF(arquivo.files[0], () => {});
+          if (dadosPagamentoModal !== estado || grupo.leitura !== leitura || !grupo.isConnected) return;
+          const tipo = estado.tipo;
+          const memoria = tipo === 'TCFA_ACUMULADO' ? parseMemoriaTcfaAcumulado(modelo) : parseMemoriaSimples(modelo, tipo);
+          if (!parseDataPtBr(data.value) || memoria.dataConsolidacao !== data.value) {
+            throw new Error('A data de consolidação da memória deve coincidir com a data do pagamento.');
+          }
+          grupo.memoria = {dados: memoria, linhas: modelo.linhas.map(({text}) => ({text}))};
+          renderizarTaxasPagamento(grupo, memoria, tipo);
+          taxas.hidden = carregar.disabled;
+          status.textContent = 'CARREGADO';
+          status.classList.add('ok');
+          document.getElementById('erroLancamentoPagamento').textContent = '';
+        } catch (erro) {
+          if (dadosPagamentoModal !== estado || grupo.leitura !== leitura || !grupo.isConnected) return;
+          status.textContent = 'FALHA NO CARREGAMENTO';
+          status.classList.remove('ok');
+          document.getElementById('erroLancamentoPagamento').textContent = normalizarMensagemErro(erro, 'Não foi possível ler a memória.');
+        }
+      });
+      document.getElementById('btnRemoverPagamento').disabled = numero === 1;
+      data.focus();
+    }
+
+    function validarDataDoPagamento(input, minima, exigirPosterior) {
+      ensureInputDate(input, mensagem => { throw new Error(mensagem); });
+      const data = input.value.trim();
+      const ordem = compararDatasPtBr(data, minima);
+      const emRelacaoAHoje = compararDatasPtBr(data, textoDataAtualPtBr());
+      if (ordem === null || emRelacaoAHoje === null) throw new Error('Informe uma data válida no formato DD/MM/AAAA.');
+      if (emRelacaoAHoje > 0) throw new Error('A data não pode ser posterior à data de hoje.');
+      if (ordem < 0 || (ordem === 0 && exigirPosterior)) {
+        throw new Error(exigirPosterior ? `Informe uma data posterior a ${minima}.` : `Informe uma data a partir de ${minima}.`);
+      }
+      return data;
+    }
+
+    function coletarGruposPagamento(estado) {
+      let minima = estado.data;
+      return Array.from(document.getElementById('gruposPagamento').children).map((grupo, indice) => {
+        try {
+          const data = validarDataDoPagamento(grupo.querySelector('[data-data-pagamento]'), minima,
+            indice > 0 || Boolean(simulacoesAdicionais.at(-1)?.consolidacaoPG));
+          minima = data;
+          const valor = moedaParaNumero(grupo.querySelector('[data-valor-pagamento]').value);
+          if (!(valor > 0)) throw new Error('Informe um valor de pagamento maior que zero.');
+          const usarMemoria = grupo.querySelector('input[type=radio]:checked').value === 'memoria';
+          if (usarMemoria && grupo.memoria?.dados.dataConsolidacao !== data) {
+            throw new Error('Carregue uma memória com data de consolidação igual à data do pagamento.');
+          }
+          if (usarMemoria) grupo.leitoresTaxas.forEach(ler => ler());
+          return {data, valor, memoria: usarMemoria ? grupo.memoria : null};
+        } catch (erro) {
+          throw new Error(`Pagamento ${indice + 1}. ${erro.message}`);
+        }
+      });
+    }
+
+    function atualizarPagamentoPorMemoria(pagamento, anterior) {
+      const {dados, linhas} = pagamento.memoria;
+      if (dados.dataConsolidacao !== pagamento.data) {
+        throw new Error('A data de consolidação da memória deve coincidir com a data do pagamento.');
+      }
+      const campos = [
+        ['percentualDesconto','(-)Desconto'], ['percentualCorrecaoMonetaria','(+)Correção Monetária'],
+        ['percentualMulta','(+)Multa'], ['percentualJuros','(+)Juros'],
+        ['percentualSelic','(+)SELIC'], ['percentualEncargos','(+)Encargos Legais']
+      ];
+      const linhasTaxas = [...linhas, ...campos.map(([campo, rotulo]) =>
+        ({text: `${rotulo} (${numeroParaPercentual(dados[campo] || 0)})`}))];
+      const origem = {...anterior, criteriosComplementares: criteriosComplementaresNormalizados(anterior.criteriosComplementares)};
+      const importados = criteriosCorrecaoDaMemoria(dados);
+      origem.criteriosComplementares.ufir = importados.ufir;
+      origem.criteriosComplementares.ipca = importados.ipca;
+      const nova = anterior.tipoDebito === 'TCFA_ACUMULADO'
+        ? criarAtualizacaoProgressivaMemoriaAcumulado({...dados, modoSapiensAtualizacao: 'percentual'}, linhasTaxas, origem)
+        : criarAtualizacaoProgressivaMemoriaSimples({...dados, _usarPercentualSapiens: true}, linhasTaxas, origem, anterior.tipoDebito);
+      if (anterior.tipoDebito !== 'TCFA_ACUMULADO') {
+        inicializarMetadadosEncargoAtualizacaoSimples(nova, 'manual');
+        nova.modoMulta = 'sicafi';
+        nova.modoSelic = 'sicafi';
+      }
+      return registrarReferenciaMemoriaAtualizacao(nova);
+    }
+
+    function configurarAtualizacaoAutomaticaDoPagamento(dados) {
+      if (dados.tipoDebito === 'TCFA_ACUMULADO') {
+        dados.modoMultaAcumulado = 'automatico';
+        dados.modoSelicAcumulado = 'automatico';
+      } else {
+        inicializarMetadadosEncargoAtualizacaoSimples(dados, 'automatica');
+      }
+    }
+
+    async function montarEtapasDosPagamentos(pagamentos, exibicao, dataFinal, anterior, indiceInicial) {
+      const etapas = [];
+      for (const [i, pagamento] of pagamentos.entries()) {
+        try {
+          const mesmaData = pagamento.data === anterior.dataConsolidacao;
+          if (!mesmaData || pagamento.memoria || !anterior.consolidacaoPG) {
+            const espelho = mesmaData && !pagamento.memoria;
+            const antes = pagamento.memoria ? atualizarPagamentoPorMemoria(pagamento, anterior)
+              : espelho ? structuredClone(anterior) : await criarAtualizacaoAutomatica(pagamento.data, null, anterior);
+            if (!pagamento.memoria && !espelho) configurarAtualizacaoAutomaticaDoPagamento(antes);
+            antes._etapaPagamento = {oculta: exibicao !== 'ambas' || mesmaData, antes: true, espelho};
+            etapas.push(antes);
+            anterior = antes;
+          }
+          const depois = criarConsolidacaoPagamento(pagamento.valor, pagamento.data, indiceInicial + etapas.length, anterior);
+          depois._etapaPagamento = {oculta: exibicao === 'final' && (i !== pagamentos.length - 1 || dataFinal !== pagamento.data)};
+          etapas.push(depois);
+          anterior = depois;
+        } catch (erro) {
+          throw new Error(`Pagamento ${i + 1} (${pagamento.data}). ${erro.message}`);
+        }
+      }
+      if (dataFinal !== anterior.dataConsolidacao) {
+        const final = await criarAtualizacaoAutomatica(dataFinal, null, anterior);
+        configurarAtualizacaoAutomaticaDoPagamento(final);
+        etapas.push(final);
+      }
+      return etapas;
+    }
+
+    async function confirmarPagamentosEmDatasDiversas() {
+      const estado = dadosPagamentoModal;
+      const erroCampo = document.getElementById('erroLancamentoPagamento');
+      const modal = document.getElementById('modalLancamentoPagamento');
+      let bloqueados = [];
+      try {
+        const pagamentos = coletarGruposPagamento(estado);
+        const ultimo = pagamentos.at(-1).data;
+        if (estado.etapa === 'diversos' && (pagamentos.length > 1 || ultimo !== estado.data)) {
+          const final = document.getElementById('dataFinalPagamentos');
+          final.value = ultimo;
+          document.getElementById('opcaoPagamentoFinal').hidden = pagamentos.length === 1;
+          document.getElementById('dataFinalPagamentos').hidden = pagamentos.length === 1;
+          document.querySelector('[value="apos"][name="exibicaoPagamentos"]').nextElementSibling.textContent = pagamentos.length === 1 ? 'Mostrar consolidação após o pagamento' : 'Mostrar consolidações após cada pagamento';
+          document.querySelector('[value="ambas"][name="exibicaoPagamentos"]').nextElementSibling.textContent = pagamentos.length === 1 ? 'Mostrar consolidação antes e após o pagamento' : 'Mostrar consolidações antes e após cada pagamento';
+          document.querySelector(`[name="exibicaoPagamentos"][value="${pagamentos.length > 1 ? 'final' : 'apos'}"]`).checked = true;
+          mostrarEtapaPagamento('exibicao');
+          return;
+        }
+        const exibicao = estado.etapa === 'exibicao' ? modal.querySelector('[name="exibicaoPagamentos"]:checked').value : 'apos';
+        const fim = exibicao === 'final' ? validarDataDoPagamento(document.getElementById('dataFinalPagamentos'), ultimo, false) : ultimo;
+        estado.processando = true;
+        bloqueados = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled)')];
+        bloqueados.forEach(el => { el.disabled = true; });
+        erroCampo.textContent = 'Calculando os pagamentos…';
+        const etapas = await montarEtapasDosPagamentos(pagamentos, exibicao, fim, obterConsolidacaoVigenteParaPagamento(), simulacoesAdicionais.length);
+        simulacoesAdicionais.push(...etapas);
+        estado.processando = false;
+        fecharModalLancamentoPagamento();
+        renderizarAtualizacoes();
+        rolarParaConsolidacaoCriada(simulacoesAdicionais.length - 1);
+        showToast('Pagamentos lançados com sucesso.', 'success');
+      } catch (erro) {
+        erroCampo.textContent = normalizarMensagemErro(erro, 'Não foi possível lançar os pagamentos.');
+      } finally {
+        estado.processando = false;
+        bloqueados.forEach(el => { el.disabled = false; });
+        if (dadosPagamentoModal === estado && bloqueados.length) document.getElementById('btnConfirmarLancamentoPagamento').focus();
+      }
+    }
+
+    function atualizarLinhaTempoPagamentos() {
+      const trilha = document.getElementById('linhaTempoPagamentos');
+      const pagamentos = simulacoesAdicionais.flatMap((dados, indice) => dados.pagamento ? [{dados, indice}] : []);
+      trilha.hidden = pagamentos.length === 0;
+      const visiveis = simulacoesAdicionais.flatMap((dados, indice) => dados._etapaPagamento?.oculta ? [] : [indice]);
+      trilha.replaceChildren();
+      if (!pagamentos.length) return;
+      const inicio = document.createElement('button');
+      inicio.type = 'button';
+      inicio.textContent = 'Início';
+      inicio.dataset.etapaTempo = '-1';
+      inicio.addEventListener('click', () => document.querySelector('main').scrollTo({top: 0, behavior:'smooth'}));
+      trilha.append(inicio);
+      for (const {dados, indice} of pagamentos) {
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        const antes = indice - 1;
+        if (simulacoesAdicionais[antes]?._etapaPagamento?.antes && visiveis.includes(antes)) {
+          const etapaAntes = document.createElement('button');
+          etapaAntes.type = 'button';
+          etapaAntes.dataset.etapaTempo = antes;
+          etapaAntes.textContent = `Antes de ${dados.pagamento.data}`;
+          etapaAntes.addEventListener('click', () => rolarParaConsolidacaoCriada(antes));
+          trilha.append(etapaAntes);
+        }
+        const destino = visiveis.find(i => i >= indice);
+        botao.dataset.etapaTempo = destino;
+        botao.textContent = `${dados.pagamento.data} · R$ ${numeroParaMoeda(dados.pagamento.valor)}`;
+        botao.addEventListener('click', () => rolarParaConsolidacaoCriada(destino));
+        trilha.append(botao);
+      }
+      const ultimoVisivel = visiveis.at(-1);
+      if (ultimoVisivel !== undefined && !simulacoesAdicionais[ultimoVisivel].pagamento) {
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.dataset.etapaTempo = ultimoVisivel;
+        botao.textContent = `Consolidação em ${simulacoesAdicionais[ultimoVisivel].dataConsolidacao}`;
+        botao.addEventListener('click', () => rolarParaConsolidacaoCriada(ultimoVisivel));
+        trilha.append(botao);
+      }
+      destacarEtapaDosPagamentos();
+    }
+
+    function destacarEtapaDosPagamentos() {
+      const main = document.querySelector('main');
+      const trilha = document.getElementById('linhaTempoPagamentos');
+      if (!main || trilha.hidden) return;
+      const limite = main.getBoundingClientRect().top + Math.min(150, main.clientHeight / 3);
+      let atual = -1;
+      for (const bloco of main.querySelectorAll('.bloco-atualizacao')) {
+        if (bloco.getBoundingClientRect().top <= limite) atual = Number(bloco.dataset.atualizacao);
+      }
+      let ativo = trilha.firstElementChild;
+      for (const botao of trilha.children) {
+        if (Number(botao.dataset.etapaTempo) <= atual) ativo = botao;
+      }
+      for (const botao of trilha.children) botao.setAttribute('aria-current', botao === ativo ? 'step' : 'false');
+    }
+
+    async function criarAtualizacaoAutomatica(dataNova, indiceDestino = null, origem = null) {
+      const tipo = origem?.tipoDebito || getTipoDebitoSelecionado();
+      const anterior = origem || (Number.isInteger(indiceDestino)
         ? (indiceDestino > 0 ? simulacoesAdicionais[indiceDestino - 1] : coletarDadosPdf())
-        : (simulacoesAdicionais.length ? simulacoesAdicionais[simulacoesAdicionais.length - 1] : coletarDadosPdf());
-      const anteriorEhAtualizacao = Number.isInteger(indiceDestino) ? indiceDestino > 0 : simulacoesAdicionais.length > 0;
+        : (simulacoesAdicionais.length ? simulacoesAdicionais[simulacoesAdicionais.length - 1] : coletarDadosPdf()));
+      const anteriorEhAtualizacao = Boolean(origem) || (Number.isInteger(indiceDestino) ? indiceDestino > 0 : simulacoesAdicionais.length > 0);
       if (tipo === 'TCFA_ACUMULADO') {
         const estadoBase = anteriorEhAtualizacao ? {
           numeroDebito: anterior.numeroDebito,
@@ -6533,6 +6962,10 @@
       campos.dataInicioSelic = memoria.dataInicioSelic || campos.dataInicioSelic;
       campos.dataFimSelic = memoria.dataFimSelic || campos.dataFimSelic;
       // Correção e encargos são recalculados, nunca copiados monetariamente do PDF novo.
+      if (memoria._usarPercentualSapiens) {
+        campos.percentualSapiens = Number(memoria.percentualSapiens || 0);
+        campos.somatorioSapiens = undefined;
+      }
       campos.modoCorrecaoMonetaria = 'percentual';
       if (memoria.indicesCorrecao) {
         const importados = criteriosCorrecaoDaMemoria(memoria);
@@ -6731,6 +7164,7 @@
         const criandoNovaConsolidacao = indiceDestino === null || !simulacoesAdicionais[indiceDestino];
         if (indiceDestino !== null && simulacoesAdicionais[indiceDestino]) {
           dados.tituloSecao = simulacoesAdicionais[indiceDestino].tituloSecao || `Consolidação ${String(indiceDestino + 2).padStart(2, '0')}`;
+          dados._etapaPagamento = simulacoesAdicionais[indiceDestino]?._etapaPagamento;
           simulacoesAdicionais[indiceDestino] = dados;
           marcarAtualizacoesPosterioresParaReprocessar(indiceDestino);
         } else {
@@ -6810,7 +7244,7 @@
           <colgroup><col class="col-descricao" /><col class="col-percentual" /><col class="col-valores" /></colgroup>
           <tbody>
             ${dados.numeroDebito ? `<tr class="linha-topo"><th>Nº do débito:</th><td class="valor" colspan="2"><input class="campo-simulado-nao-editavel campo-numero" value="${escapeHtml(dados.numeroDebito)}" readonly></td></tr>` : ''}
-            <tr class="linha-topo"><th>Consolidação do débito em (data):</th><td class="valor" colspan="2">${dados.consolidacaoPG || indiceAtualizacao === null
+            <tr class="linha-topo"><th>Consolidação do débito em (data):</th><td class="valor" colspan="2">${dados.consolidacaoPG || dados._etapaPagamento?.antes || indiceAtualizacao === null
               ? `<input class="campo-simulado-nao-editavel campo-data" style="width:100%;" value="${escapeHtml(textoDataConsolidacaoComPagamento(dados))}" readonly>`
               : `<input class="campo-data-consolidacao-editavel campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Data da consolidação ${indiceAtualizacao + 2}" data-data-consolidacao-atualizacao="1" data-atualizacao="${indiceAtualizacao}" value="${escapeHtml(dados.dataConsolidacao || '')}">`}</td></tr>
             <tr><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>`;
@@ -7018,7 +7452,15 @@
 
     function salvarAtualizacaoAlterada(indice, dados, marcarPosteriores = true) {
       if (!Number.isInteger(indice) || !dados) return;
+      const anterior = simulacoesAdicionais[indice];
+      if (anterior?.consolidacaoPG && anterior._etapaPagamento) {
+        dados.consolidacaoPG = true;
+        dados.pagamento = anterior.pagamento;
+        dados._edicoesPagamento ||= anterior._edicoesPagamento;
+        dados._taxasComponentesPagamento ||= anterior._taxasComponentesPagamento;
+      }
       atualizarStatusMemoriaAtualizacaoConformeDados(dados);
+      dados._etapaPagamento = anterior?._etapaPagamento;
       simulacoesAdicionais[indice] = dados;
       if (marcarPosteriores) {
         marcarAtualizacoesPosterioresParaReprocessar(indice);
@@ -7218,6 +7660,9 @@
         if (percentual === percentualNumeroLinha(dados, 'Encargos Legais')) return;
         salvarAtualizacaoAlterada(indiceAtualizacao,
           aplicarAlteracaoConsolidacaoAtualizacao(dados, 'percentualEncargos', percentual), true);
+        if (dados.consolidacaoPG && dados._etapaPagamento) {
+          simulacoesAdicionais[indiceAtualizacao]._edicoesPagamento = {...dados._edicoesPagamento, percentualEncargos: percentual};
+        }
         renderizarAtualizacoes();
         return;
       }
@@ -7226,6 +7671,10 @@
       const valorInformado = parseNumeroFlexivel(input.value);
       if (valorInformado === Number(row[campo] || 0)) return;
       row[campo] = valorInformado;
+      if (dados.consolidacaoPG && dados._etapaPagamento) {
+        dados._taxasComponentesPagamento ||= {};
+        dados._taxasComponentesPagamento[row.debito] = {...dados._taxasComponentesPagamento[row.debito], [campo]: valorInformado};
+      }
       if (campo === 'multaPct' && modoComposicaoAtualizacao(dados, 'multa') === 'manual') row.multaPctManual = row[campo];
       if (campo === 'selicPct' && modoComposicaoAtualizacao(dados, 'selic') === 'manual') row.selicPctManual = row[campo];
       recalcularLinhaComposicao(row);
@@ -7263,6 +7712,31 @@
       if ('correcaoMonetaria' in alteracoesLocais) copiar('Correção Monetária', ['valor']);
       if ('valorJuros' in alteracoesLocais) copiar('Juros', ['valor']);
       return linhas;
+    }
+
+    function reaplicarEdicoesPagamento(novo, anterior) {
+      const edicoes = anterior._edicoesPagamento || {};
+      const pagamento = novo.pagamento;
+      const taxasSimples = {};
+      for (const [campo, valor] of Object.entries(edicoes)) {
+        if (/^(percentual|dataInicio|dataFim)(Multa|Selic)$/.test(campo)) taxasSimples[campo] = valor;
+        else novo = aplicarAlteracaoConsolidacaoAtualizacao(novo, campo, valor);
+      }
+      if (Object.keys(taxasSimples).length) {
+        const atualizado = dadosPdfDeCamposSimples({...dadosSimplesParaCampos(novo), ...taxasSimples});
+        copiarMetadadosAtualizacao(anterior, atualizado);
+        novo = atualizado;
+      }
+      for (const [debito, taxas] of Object.entries(anterior._taxasComponentesPagamento || {})) {
+        const row = novo.composicao?.find(item => item.debito === debito);
+        if (row) { Object.assign(row, taxas); recalcularLinhaComposicao(row); }
+      }
+      if (anterior._taxasComponentesPagamento) novo = recomporDadosAcumuladoAtualizacao(novo);
+      novo.consolidacaoPG = true;
+      novo.pagamento = pagamento;
+      novo._edicoesPagamento = edicoes;
+      novo._taxasComponentesPagamento = anterior._taxasComponentesPagamento;
+      return novo;
     }
 
     function aplicarAlteracaoConsolidacaoAtualizacao(dadosOriginais, campo, valorNumerico) {
@@ -7350,7 +7824,9 @@
       }
       const valor = tipo === 'percentual' ? parseNumeroFlexivel(input.value) : moedaParaNumero(input.value);
       if (String(valor) === input.dataset.valorNoFoco) return;
-      const novo = aplicarAlteracaoConsolidacaoAtualizacao(simulacoesAdicionais[indice], campo, valor);
+      const etapa = simulacoesAdicionais[indice];
+      const novo = aplicarAlteracaoConsolidacaoAtualizacao(etapa, campo, valor);
+      if (etapa.consolidacaoPG && etapa._etapaPagamento) novo._edicoesPagamento = {...etapa._edicoesPagamento, [campo]: valor};
       salvarAtualizacaoAlterada(indice, novo, true);
       renderizarAtualizacoes();
     }
@@ -7448,6 +7924,16 @@
 
     async function criarAtualizacaoReprocessadaConformeModo(dadosAtuais, indice) {
       if (!dadosAtuais) return null;
+      if (dadosAtuais._etapaPagamento?.espelho) {
+        const anterior = obterConsolidacaoVigenteParaPagamento(indice);
+        const data = dadosAtuais.dataConsolidacao;
+        const ordem = compararDatasPtBr(data, anterior.dataConsolidacao);
+        if (ordem === null || ordem < 0) throw new Error('A data da consolidação anterior ultrapassa a data do pagamento.');
+        if (ordem === 0) return structuredClone(anterior);
+        const nova = await criarAtualizacaoAutomatica(data, indice, anterior);
+        configurarAtualizacaoAutomaticaDoPagamento(nova);
+        return nova;
+      }
       if (dadosAtuais.consolidacaoPG && dadosAtuais.pagamento) {
         // No reprocessamento, a consolidaçãoPG permanece vinculada à mesma
         // data da consolidação imediatamente anterior. Se a data anterior
@@ -7458,8 +7944,11 @@
         if (!parseDataPtBr(dataVigente)) {
           throw new Error('A consolidação anterior precisa ter uma data válida para reprocessar o pagamento.');
         }
-        return criarConsolidacaoPagamento(Number(dadosAtuais.pagamento.valor || 0),
-          dataVigente, indice);
+        if (dadosAtuais._etapaPagamento && dadosAtuais.pagamento.data !== dataVigente) {
+          throw new Error('A consolidação anterior deve manter a data programada para o pagamento.');
+        }
+        const novo = criarConsolidacaoPagamento(Number(dadosAtuais.pagamento.valor || 0), dataVigente, indice);
+        return reaplicarEdicoesPagamento(novo, dadosAtuais);
       }
       if ((dadosAtuais.statusMemoria || 'vazio') !== 'vazio') {
         return reprocessarAtualizacaoProgressivaDeMemoria(dadosAtuais, indice);
@@ -7617,6 +8106,7 @@
         } else {
           atualizarStatusMemoriaAtualizacaoConformeDados(dadosReprocessados);
         }
+        dadosReprocessados._etapaPagamento = simulacoesAdicionais[indice]?._etapaPagamento;
         simulacoesAdicionais[indice] = dadosReprocessados;
         marcarAtualizacoesPosterioresParaReprocessar(indice);
         renderizarAtualizacoes();
@@ -7775,6 +8265,7 @@
         recalculada.reprocessamentoPendente = false;
         recalculada.reprocessamentoOrigemIndice = null;
         atualizarStatusMemoriaAtualizacaoConformeDados(recalculada);
+        recalculada._etapaPagamento = simulacoesAdicionais[indice]?._etapaPagamento;
         simulacoesAdicionais[indice] = recalculada;
         if (decisao.remover) removerConsolidacoesPosteriores(indice);
         else if (existemConsolidacoesPosteriores(indice)) await reprocessarFuturasEmSequencia(indice);
@@ -7806,26 +8297,35 @@
       if (containerAcum) containerAcum.innerHTML = '';
       const container = tipo === 'TCFA_ACUMULADO' ? containerAcum : containerSimples;
       if (!container) return;
-      container.innerHTML = simulacoesAdicionais.map((dados, idx) => `
+      atualizarLinhaTempoPagamentos();
+      let numeroVisivel = 1;
+      container.innerHTML = simulacoesAdicionais.map((dados, idx) => {
+        if (dados._etapaPagamento?.oculta) return '';
+        const numero = String(++numeroVisivel).padStart(2, '0');
+        const editarEtapa = !dados.consolidacaoPG || dados._etapaPagamento;
+        return `
         <div class="bloco-atualizacao" data-atualizacao="${idx}">
           <button type="button" class="subtitulo-atualizacao botao-consolidacao-retratil" data-cabecalho-consolidacao="atualizacao-${idx}" aria-controls="corpoConsolidacaoAtualizacao${idx}" aria-expanded="true">
-            <span aria-hidden="true"></span><span>${escapeHtml(dados.tituloSecao || `Consolidação ${String(idx + 2).padStart(2, '0')}`)}</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
+            <span aria-hidden="true"></span><span>${escapeHtml(`Consolidação ${numero}${dados._etapaPagamento?.antes ? ' · Antes do pagamento' : dados.pagamento ? ' · Após o pagamento' : ''}`)}</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
           </button>
           <div id="corpoConsolidacaoAtualizacao${idx}" class="corpo-consolidacao-retratil">
           <div class="painel-upload-memoria painel-upload-atualizacao no-print">
             <div class="btnbar">
-              <button type="button" class="btn" data-carregar-atualizacao="${idx}">Carregar memória de cálculo para preenchimento automático (PDF)</button>
+              <button type="button" class="btn" data-carregar-atualizacao="${idx}" ${dados.consolidacaoPG && dados._etapaPagamento ? 'disabled' : ''}>Carregar memória de cálculo para preenchimento automático (PDF)</button>
               <div class="upload-status ${classeStatusVisualAtualizacao(dados)}" aria-live="polite">${textoStatusVisualAtualizacao(dados)}</div>
               <button type="button" class="btn btn-reprocessar ${atualizacaoTemReprocessamentoPendente(dados, idx) ? 'pendente-reprocessamento' : ''}" data-reprocessar-atualizacao="${idx}">Reprocessar Cálculos 🔁</button>
             </div>
           </div>
-          ${dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, dados.consolidacaoPG ? null : idx) : ''}
+          ${dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, editarEtapa ? idx : null) : ''}
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? '<div class="subtitulo-tabela">Consolidação do débito</div>' : ''}
-          ${htmlTabelaConsolidacaoDados(dados, dados.consolidacaoPG ? null : idx)}
+          ${htmlTabelaConsolidacaoDados(dados, editarEtapa ? idx : null)}
+          ${dados.consolidacaoPG && dados._etapaPagamento ? `<label class="valor-pagamento-editavel no-print">Valor do pagamento
+            <input type="text" inputmode="numeric" data-editar-valor-pagamento="${idx}" value="${numeroParaMoeda(dados.pagamento.valor)}"></label>` : ''}
           <button type="button" class="btn btn-primary btn-pdf-atualizacao" data-pdf-atualizacao="${idx}">Gerar PDF</button>
           <div class="limpar-flutuacao"></div>
           </div>
-        </div>`).join('');
+        </div>`;
+      }).join('');
       sincronizarConsolidacoesRetrateis();
       container.querySelectorAll('.bloco-atualizacao').forEach(blocoEl => {
         const indice = Number(blocoEl.dataset.atualizacao);
@@ -7835,6 +8335,33 @@
         prepararEdicaoParcialData(input);
         input.addEventListener('input', () => maskDateDdMmYyyyRealtime(input));
         input.addEventListener('blur', () => alterarDataConsolidacaoAtualizacao(input));
+      });
+      container.querySelectorAll('[data-editar-valor-pagamento]').forEach(input => {
+        input.addEventListener('focus', () => input.select());
+        input.addEventListener('input', () => {
+          input.value = formatMoneyDigitsString(input.value.replace(/\D/g, ''));
+        });
+        input.addEventListener('blur', async () => {
+          const indice = Number(input.dataset.editarValorPagamento);
+          const atual = simulacoesAdicionais[indice];
+          const valor = moedaParaNumero(input.value);
+          if (valor === atual.pagamento.valor) {
+            input.value = numeroParaMoeda(valor);
+            return;
+          }
+          try {
+            await executarEdicaoEmConsolidacaoAnterior(indice, true, () => {
+              const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice);
+              const ajustado = reaplicarEdicoesPagamento(novo, atual);
+              ajustado._etapaPagamento = atual._etapaPagamento;
+              simulacoesAdicionais[indice] = ajustado;
+              renderizarAtualizacoes();
+            }, () => { input.value = numeroParaMoeda(atual.pagamento.valor); });
+          } catch (erro) {
+            input.value = numeroParaMoeda(atual.pagamento.valor);
+            showToast(normalizarMensagemErro(erro, 'Não foi possível alterar o pagamento.'), 'error');
+          }
+        });
       });
       container.querySelectorAll('[data-carregar-atualizacao]').forEach(btn => {
         btn.addEventListener('click', () => selecionarMemoriaAtualizacaoPDF(Number(btn.dataset.carregarAtualizacao)));
@@ -7928,6 +8455,7 @@
       });
       atualizarVisualBotoesReprocessamentoPendente();
       atualizarEstadoBotaoPagamento();
+      destacarEtapaDosPagamentos();
     }
 
     async function gerarPdfDados(dados, nomeBase = 'consolidacao_debito') {
@@ -7948,13 +8476,14 @@
     async function gerarPdfAtualizacao(indice) {
       const dados = simulacoesAdicionais[indice];
       if (!dados) return;
-      await gerarPdfDados({ ...dados, _mostrarTituloSecao: true }, 'consolidacao_debito');
+      const numero = 1 + simulacoesAdicionais.slice(0, indice + 1).filter(d => !d._etapaPagamento?.oculta).length;
+      await gerarPdfDados({ ...dados, tituloSecao: `Consolidação ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
     }
 
     function obterTodasSimulacoesPdf() {
       const atual = coletarDadosPdf();
       atual.tituloSecao = 'Consolidação 01';
-      return [atual, ...simulacoesAdicionais.map((d, i) => ({ ...d, tituloSecao: d.tituloSecao || `Consolidação ${String(i + 2).padStart(2, '0')}` }))];
+      return [atual, ...simulacoesAdicionais.filter(d => !d._etapaPagamento?.oculta).map((d, i) => ({ ...d, tituloSecao: `Consolidação ${String(i + 2).padStart(2, '0')}` }))];
     }
 
     async function gerarPdfConsolidadoTodasSimulacoes() {
@@ -8586,7 +9115,8 @@
           campo.readOnly || campo.disabled) return;
 
       event.preventDefault();
-      if ((campo.classList.contains('campo-data') || campo.classList.contains('campo-data-encargo')) &&
+      if (!campo.closest('#modalLancamentoPagamento') &&
+          (campo.classList.contains('campo-data') || campo.classList.contains('campo-data-encargo')) &&
           campo.value.trim() && !ensureInputDate(campo)) return;
 
       const campos = Array.from(document.querySelectorAll('input, select, textarea, button'))
@@ -8686,6 +9216,26 @@
         const btn = document.getElementById(id);
         if (btn) btn.addEventListener('click', abrirModalLancamentoPagamento);
       });
+      document.getElementById('btnPagamentoNaData').addEventListener('click', () => mostrarEtapaPagamento('unico'));
+      document.getElementById('btnPagamentoDatasDiversas').addEventListener('click', () => {
+        document.getElementById('avisoDataPagamentos').textContent =
+          `Apenas pagamentos a partir de ${dadosPagamentoModal.data} (consolidação em tela) podem ser lançados.`;
+        mostrarEtapaPagamento('diversos');
+        if (!document.getElementById('gruposPagamento').children.length) adicionarGrupoPagamento();
+      });
+      document.getElementById('btnAdicionarPagamento').addEventListener('click', adicionarGrupoPagamento);
+      document.getElementById('btnRemoverPagamento').addEventListener('click', () => {
+        const lista = document.getElementById('gruposPagamento');
+        if (lista.children.length > 1) lista.lastElementChild.remove();
+        document.getElementById('btnRemoverPagamento').disabled = lista.children.length === 1;
+        lista.lastElementChild.querySelector('[data-data-pagamento]').focus();
+      });
+      document.getElementById('btnVoltarPagamento').addEventListener('click', () =>
+        mostrarEtapaPagamento(dadosPagamentoModal.etapa === 'exibicao' ? 'diversos' : 'escolha'));
+      const dataFinalPagamentos = document.getElementById('dataFinalPagamentos');
+      prepararEdicaoParcialData(dataFinalPagamentos);
+      dataFinalPagamentos.addEventListener('input', () => maskDateDdMmYyyyRealtime(dataFinalPagamentos));
+      document.querySelector('main').addEventListener('scroll', destacarEtapaDosPagamentos, {passive:true});
       document.getElementById('btnConfirmarLancamentoPagamento')?.addEventListener('click', confirmarLancamentoPagamento);
       ['btnCancelarLancamentoPagamento', 'btnFecharLancamentoPagamento'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', fecharModalLancamentoPagamento);
@@ -8705,7 +9255,7 @@
       document.getElementById('modalLancamentoPagamento')?.addEventListener('keydown', ev => {
         if (ev.key === 'Escape') { ev.preventDefault(); fecharModalLancamentoPagamento(); return; }
         if (ev.key !== 'Tab') return;
-        const elementos = Array.from(document.querySelectorAll('#modalLancamentoPagamento button, #modalLancamentoPagamento input'));
+        const elementos = Array.from(document.querySelectorAll('#modalLancamentoPagamento button, #modalLancamentoPagamento input')).filter(el => campoPodeReceberFoco(el) && (el.type !== 'radio' || el.checked));
         const primeiro = elementos[0], ultimo = elementos[elementos.length - 1];
         if (ev.shiftKey && document.activeElement === primeiro) { ev.preventDefault(); ultimo.focus(); }
         else if (!ev.shiftKey && document.activeElement === ultimo) { ev.preventDefault(); primeiro.focus(); }
