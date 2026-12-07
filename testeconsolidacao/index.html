@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_106 -->
+  <!-- Versão: simulador_consolidacao_debito_v_107 -->
 
   <style>
     :root {
@@ -1121,6 +1121,13 @@
     .campos-principais-pagamento .campo-data { width:100%; }
     .importar-relacao-pagamentos { margin-bottom:12px; }
     .importar-relacao-pagamentos > .btn { max-width:100%; white-space:normal; }
+    #btnCarregarRelacaoPagamentos:not(:disabled) {
+      outline:2px dotted #1b5e9c;
+      outline-offset:-4px;
+    }
+    #btnCarregarRelacaoPagamentos:focus-visible {
+      box-shadow:0 0 0 2px #1b5e9c;
+    }
     #painelRelacaoPagamentos { margin-top:8px; }
     #listaRelacaoPagamentos { max-height:42vh; overflow:auto; margin-top:10px; font-size:13px; }
     #listaRelacaoPagamentos label { display:flex; align-items:center; gap:8px; padding:7px; border-bottom:1px solid #e1e8e3; cursor:pointer; }
@@ -1132,8 +1139,40 @@
     .linha-taxas-pagamento { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:12px; align-items:end; }
     .linha-taxas-pagamento label { display:grid; gap:3px; }
     .linha-taxas-pagamento input, #dataFinalPagamentos { width:112px; text-align:center; padding:5px; border:1px solid #a9b9b0; border-radius:4px; }
-    .valor-pagamento-editavel { display:inline-flex; gap:8px; align-items:center; margin:8px 0 12px; font-size:12px; }
-    .valor-pagamento-editavel input { width:110px; padding:5px; border:1px solid #a9b9b0; border-radius:4px; text-align:right; }
+    .data-pagamento-consolidacao {
+      display:flex;
+      flex-wrap:wrap;
+      align-items:center;
+      column-gap:5px;
+      row-gap:3px;
+      padding:2px 3px;
+      text-align:left;
+      font-size:16px;
+      font-weight:700;
+    }
+    .valor-pagamento-editavel {
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      color:#174f81;
+      cursor:text;
+    }
+    .valor-pagamento-editavel input {
+      box-sizing:border-box;
+      width:13ch;
+      max-width:100%;
+      padding:2px 5px;
+      border:1px solid #7297b7;
+      border-radius:4px;
+      background:#fff;
+      color:#174f81;
+      font:inherit;
+      text-align:right;
+    }
+    .valor-pagamento-editavel input:focus {
+      outline:2px solid #1b5e9c;
+      outline-offset:1px;
+    }
     .linha-tempo-pagamentos { flex:none; display:flex; align-items:center; gap:6px; padding:4px 16px; overflow-x:auto; background:#f3f8f5; border-bottom:1px solid #cedbd3; }
     .linha-tempo-pagamentos button { flex:none; white-space:nowrap; padding:4px 9px; border:1px solid transparent; border-radius:14px; background:transparent; color:#245042; font-size:11px; cursor:pointer; transition:background .18s,color .18s; }
     .linha-tempo-pagamentos button[aria-current="step"] { background:#1f6f54; color:#fff; }
@@ -4821,7 +4860,7 @@
           destino = document.getElementById(campo.id);
         } else {
           const atributos = campo.getAttributeNames().filter(nome =>
-            /^data-(criterio|criterio-campo|atualizacao|campo|idx|tipo|pdf-atualizacao|carregar-atualizacao|reprocessar-atualizacao|cabecalho-consolidacao|data-consolidacao-atualizacao|modo-composicao-atualizacao|percentual-encargo-atualizacao|modo-encargo-atualizacao|percentual-composicao-atualizacao|campo-consolidacao-atualizacao|data-encargo-atualizacao)$/.test(nome));
+            /^data-(criterio|criterio-campo|atualizacao|campo|idx|tipo|pdf-atualizacao|carregar-atualizacao|reprocessar-atualizacao|cabecalho-consolidacao|data-consolidacao-atualizacao|editar-valor-pagamento|modo-composicao-atualizacao|percentual-encargo-atualizacao|modo-encargo-atualizacao|percentual-composicao-atualizacao|campo-consolidacao-atualizacao|data-encargo-atualizacao)$/.test(nome));
           const seletor = atributos.map(nome => `[${nome}="${CSS.escape(campo.getAttribute(nome))}"]`).join('');
           destino = seletor ? Array.from(document.querySelectorAll(campo.localName + seletor))
             .find(el => (campo.type !== 'radio' || el.value === campo.value) && campoPodeReceberFoco(el)) : null;
@@ -6296,13 +6335,19 @@
       return simulacoesAdicionais.length ? simulacoesAdicionais[simulacoesAdicionais.length - 1] : coletarDadosPdf();
     }
 
+    function partesDataConsolidacaoComPagamento(dados) {
+      return {
+        prefixo: `${dados.dataConsolidacao}, após o ingresso no valor de R$`,
+        valor: numeroParaMoeda(dados.pagamento.valor),
+        excedente: dados.pagamento.valorExcedente > 0
+          ? ` (excedente de R$ ${numeroParaMoeda(dados.pagamento.valorExcedente)})` : ''
+      };
+    }
+
     function textoDataConsolidacaoComPagamento(dados) {
-      const data = String(dados?.dataConsolidacao || '');
-      if (!dados?.consolidacaoPG || !dados?.pagamento) return data;
-      const texto = `${data}, após o ingresso no valor de R$ ${numeroParaMoeda(Number(dados.pagamento.valor || 0))}`;
-      return dados.pagamento.valorExcedente > 0
-        ? `${texto} (excedente de R$ ${numeroParaMoeda(dados.pagamento.valorExcedente)})`
-        : texto;
+      if (!dados?.consolidacaoPG || !dados?.pagamento) return String(dados?.dataConsolidacao || '');
+      const {prefixo, valor, excedente} = partesDataConsolidacaoComPagamento(dados);
+      return `${prefixo} ${valor}${excedente}`;
     }
 
     function registrarMetadadosPagamento(dados, data, valor, consolidadoAnterior, amortizadoReal, excedenteAutorizado, origem) {
@@ -7745,15 +7790,33 @@
       return `<input class="campo-atualizacao-editavel ${classeTipo}" data-campo-consolidacao-atualizacao="1" data-atualizacao="${indice}" data-campo="${campoInfo.campo}" data-tipo="${campoInfo.tipo}" type="text" inputmode="${campoInfo.tipo === 'percentual' ? 'decimal' : 'numeric'}" autocomplete="off" value="${escapeHtml(valor)}">`;
     }
 
-    function htmlTabelaConsolidacaoDados(dados, indiceAtualizacao = null) {
+    function htmlDataConsolidacaoAtualizacao(dados, indice) {
+      if (dados.consolidacaoPG && dados.pagamento && Number.isInteger(indice)) {
+        const {prefixo, valor, excedente} = partesDataConsolidacaoComPagamento(dados);
+        return `<div class="data-pagamento-consolidacao">
+          <span>${escapeHtml(prefixo)}</span>
+          <label class="valor-pagamento-editavel" title="Editar valor do pagamento">
+            <input type="text" inputmode="numeric" autocomplete="off" aria-label="Valor do pagamento"
+              data-editar-valor-pagamento="${indice}" value="${escapeHtml(valor)}">
+            <span aria-hidden="true">✎</span>
+          </label>
+          ${excedente ? `<span>${escapeHtml(excedente.trim())}</span>` : ''}
+        </div>`;
+      }
+      if (dados.consolidacaoPG || dados._etapaPagamento?.antes || indice === null) {
+        return `<input class="campo-simulado-nao-editavel campo-data" style="width:100%;" value="${escapeHtml(textoDataConsolidacaoComPagamento(dados))}" readonly>`;
+      }
+      return `<input class="campo-data-consolidacao-editavel campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Data da consolidação ${indice + 2}" data-data-consolidacao-atualizacao="1" data-atualizacao="${indice}" value="${escapeHtml(dados.dataConsolidacao || '')}">`;
+    }
+
+    function htmlTabelaConsolidacaoDados(dados, indice = null) {
+      const indiceAtualizacao = dados.consolidacaoPG && !dados._etapaPagamento ? null : indice;
       const topo = `
         <table class="tabela-consolidacao tabela-atualizacao" aria-label="Consolidação do débito">
           <colgroup><col class="col-descricao" /><col class="col-percentual" /><col class="col-valores" /></colgroup>
           <tbody>
             ${dados.numeroDebito ? `<tr class="linha-topo"><th>Nº do débito:</th><td class="valor" colspan="2"><input class="campo-simulado-nao-editavel campo-numero" value="${escapeHtml(dados.numeroDebito)}" readonly></td></tr>` : ''}
-            <tr class="linha-topo"><th>Consolidação do débito em (data):</th><td class="valor" colspan="2">${dados.consolidacaoPG || dados._etapaPagamento?.antes || indiceAtualizacao === null
-              ? `<input class="campo-simulado-nao-editavel campo-data" style="width:100%;" value="${escapeHtml(textoDataConsolidacaoComPagamento(dados))}" readonly>`
-              : `<input class="campo-data-consolidacao-editavel campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Data da consolidação ${indiceAtualizacao + 2}" data-data-consolidacao-atualizacao="1" data-atualizacao="${indiceAtualizacao}" value="${escapeHtml(dados.dataConsolidacao || '')}">`}</td></tr>
+            <tr class="linha-topo"><th>Consolidação do débito em (data):</th><td class="valor" colspan="2">${htmlDataConsolidacaoAtualizacao(dados, indice)}</td></tr>
             <tr><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>`;
       const linhasDados = dados.linhas || [];
       const corpo = linhasDados.map((l, idx) => {
@@ -8795,6 +8858,32 @@
       }
     }
 
+    async function alterarValorPagamentoSimulado(input) {
+      const indice = Number(input.dataset.editarValorPagamento);
+      const atual = simulacoesAdicionais[indice];
+      if (!atual?.pagamento) return;
+      const valor = moedaParaNumero(input.value);
+      if (valor === atual.pagamento.valor) {
+        input.value = numeroParaMoeda(valor);
+        return;
+      }
+      try {
+        validarValorImportado(valor, atual.pagamento.registrosDaRelacao);
+        await executarEdicaoEmConsolidacaoAnterior(indice, true, () => {
+          const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice, undefined,
+            atual.pagamento.excedenteAutorizado && valor <= atual.pagamento.valor);
+          const ajustado = reaplicarEdicoesPagamento(novo, atual);
+          identificarPagamentoManual(ajustado.pagamento);
+          ajustado._etapaPagamento = atual._etapaPagamento;
+          simulacoesAdicionais[indice] = ajustado;
+          renderizarAtualizacoes();
+        }, () => { input.value = numeroParaMoeda(atual.pagamento.valor); });
+      } catch (erro) {
+        input.value = numeroParaMoeda(atual.pagamento.valor);
+        showToast(normalizarMensagemErro(erro, 'Não foi possível alterar o pagamento.'), 'error');
+      }
+    }
+
     function renderizarAtualizacoes() {
       preservarFocoDosCriterios(redesenharAtualizacoes);
     }
@@ -8836,9 +8925,7 @@
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, editarEtapa ? idx : null) : ''}
           ${idx === ultimoIndice ? '<div data-resumo-pagamentos></div>' : ''}
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? '<div class="subtitulo-tabela">Consolidação do débito</div>' : ''}
-          ${htmlTabelaConsolidacaoDados(dados, editarEtapa ? idx : null)}
-          ${dados.consolidacaoPG && dados._etapaPagamento ? `<label class="valor-pagamento-editavel no-print">Valor do pagamento
-            <input type="text" inputmode="numeric" data-editar-valor-pagamento="${idx}" value="${numeroParaMoeda(dados.pagamento.valor)}"></label>` : ''}
+          ${htmlTabelaConsolidacaoDados(dados, idx)}
           <button type="button" class="btn btn-primary btn-pdf-atualizacao" data-pdf-atualizacao="${idx}">Gerar PDF</button>
           <div class="limpar-flutuacao"></div>
           </div>
@@ -8860,30 +8947,7 @@
         input.addEventListener('input', () => {
           input.value = formatMoneyDigitsString(input.value.replace(/\D/g, ''));
         });
-        input.addEventListener('blur', async () => {
-          const indice = Number(input.dataset.editarValorPagamento);
-          const atual = simulacoesAdicionais[indice];
-          const valor = moedaParaNumero(input.value);
-          if (valor === atual.pagamento.valor) {
-            input.value = numeroParaMoeda(valor);
-            return;
-          }
-          try {
-            validarValorImportado(valor, atual.pagamento.registrosDaRelacao);
-            await executarEdicaoEmConsolidacaoAnterior(indice, true, () => {
-              const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice, undefined,
-                atual.pagamento.excedenteAutorizado && valor <= atual.pagamento.valor);
-              const ajustado = reaplicarEdicoesPagamento(novo, atual);
-              identificarPagamentoManual(ajustado.pagamento);
-              ajustado._etapaPagamento = atual._etapaPagamento;
-              simulacoesAdicionais[indice] = ajustado;
-              renderizarAtualizacoes();
-            }, () => { input.value = numeroParaMoeda(atual.pagamento.valor); });
-          } catch (erro) {
-            input.value = numeroParaMoeda(atual.pagamento.valor);
-            showToast(normalizarMensagemErro(erro, 'Não foi possível alterar o pagamento.'), 'error');
-          }
-        });
+        input.addEventListener('blur', () => alterarValorPagamentoSimulado(input));
       });
       container.querySelectorAll('[data-carregar-atualizacao]').forEach(btn => {
         btn.addEventListener('click', () => selecionarMemoriaAtualizacaoPDF(Number(btn.dataset.carregarAtualizacao)));
