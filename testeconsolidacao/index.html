@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_105 -->
+  <!-- Versão: simulador_consolidacao_debito_v_106 -->
 
   <style>
     :root {
@@ -1105,6 +1105,13 @@
     }
     .opcoes-exibicao-pagamento label input[type="radio"] { margin:0; flex:none; }
     .linha-data-exibicao #dataFinalPagamentos { flex:none; }
+    .resumo-pagamentos { margin:0 0 12px; }
+    .resumo-pagamentos table { width:100%; border-collapse:collapse; font-size:12px; }
+    .resumo-pagamentos caption { background:#ddd; padding:5px; font-weight:bold; }
+    .resumo-pagamentos th, .resumo-pagamentos td { border:1px solid #777; padding:4px 6px; white-space:nowrap; }
+    .resumo-pagamentos td:nth-child(n+3), .resumo-pagamentos tfoot { text-align:right; }
+    .resumo-pagamentos td:nth-child(2) { text-align:center; }
+    .resumo-pagamentos .rolagem-resumo-pagamentos { overflow-x:auto; margin-top:5px; }
     .aviso-data-pagamentos { margin:0 0 12px; font-size:13px; color:#1f4e79; }
     .grupo-pagamento { margin:0 0 10px; padding:10px; border:1px solid #cedbd3; border-radius:5px; min-width:0; }
     .grupo-pagamento legend { font-weight:bold; font-size:13px; }
@@ -1696,6 +1703,7 @@
           <span aria-hidden="true"></span><span>Consolidação 01</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
         </button>
         <div id="corpoConsolidacaoPrincipalSimples" class="corpo-consolidacao-retratil">
+          <div data-resumo-pagamentos></div>
         <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito">
           <colgroup>
             <col class="col-descricao" />
@@ -1947,6 +1955,7 @@
             </table>
           </div>
 
+          <div data-resumo-pagamentos></div>
           <div class="subtitulo-tabela">Consolidação do débito</div>
           <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito acumulado">
             <colgroup>
@@ -2008,6 +2017,10 @@
     let assinaturaMemoriaCorrigida = '';
     let verificacaoStatusMemoriaPendente = false;
     let simulacoesAdicionais = [];
+    let pagamentosMemoriaPrincipal = [];
+    let debitoMemoriaPagamentos = '';
+    let sequenciaPagamentoManual = 0;
+    let exibirResumoPagamentos = false;
     const consolidacoesRecolhidas = new Set();
     let uploadAtualizacaoPendente = false;
     let indiceAtualizacaoUploadPendente = null;
@@ -2366,6 +2379,7 @@
             } else {
               atualizarStatusMemoriaAtualizacaoConformeDados(atualizado);
             }
+            atualizado.pagamentosMemoria = antigo.pagamentosMemoria;
             atualizado._etapaPagamento = simulacoesAdicionais[i]?._etapaPagamento;
             simulacoesAdicionais[i] = atualizado;
           } catch (erro) {
@@ -2596,6 +2610,10 @@
       limparTabelaSimples();
       limparTcfaAcumulado();
       simulacoesAdicionais = [];
+      pagamentosMemoriaPrincipal = [];
+      debitoMemoriaPagamentos = '';
+      sequenciaPagamentoManual = 0;
+      exibirResumoPagamentos = false;
       consolidacoesRecolhidas.clear();
       sincronizarConsolidacoesRetrateis();
       renderizarAtualizacoes();
@@ -3873,12 +3891,19 @@
           const areaSimples = document.getElementById('areaTabelaSimples');
           if (areaSimples) areaSimples.style.display = 'block';
         }
+        const debitoLido = onlyDigits(coletarDadosPdf().numeroDebito || '');
+        if (debitoMemoriaPagamentos && debitoLido && debitoMemoriaPagamentos !== debitoLido) {
+          pagamentosMemoriaPrincipal = [];
+        }
+        debitoMemoriaPagamentos = debitoLido || debitoMemoriaPagamentos;
+        pagamentosMemoriaPrincipal = unirRegistrosPagamento(pagamentosMemoriaPrincipal, extrairPagamentosDaMemoria(modelo));
         setUploadMemoriaOk(true);
         registrarReferenciaMemoriaCarregada();
         dataPrincipalConfirmada = obterDataConsolidacaoAtualTela();
         modoDataPrincipalConfirmado = modoDataConsolidacaoSelecionado(tipo === 'TCFA_ACUMULADO' ? 'acumulado' : 'principal');
         if (simulacoesAdicionais.length) await reprocessarFuturasEmSequencia(-1);
         atualizarEstadoBotaoPagamento();
+        renderizarResumoPagamentos();
         atualizarProgressoPDF(100, 'Memória de cálculo carregada com sucesso.');
         setTimeout(fecharProgressoPDF, 350);
         showToast('Memória de cálculo carregada com sucesso.', 'success');
@@ -6280,7 +6305,7 @@
         : texto;
     }
 
-    function registrarMetadadosPagamento(dados, data, valor, consolidadoAnterior, amortizadoReal, excedenteAutorizado) {
+    function registrarMetadadosPagamento(dados, data, valor, consolidadoAnterior, amortizadoReal, excedenteAutorizado, origem) {
       dados.consolidacaoPG = true;
       dados.pagamento = {
         data, valor: roundMoneyValue(valor),
@@ -6288,7 +6313,11 @@
         valorExcedente: roundMoneyValue(Math.max(0, valor - Math.max(0, consolidadoAnterior))),
         excedenteAutorizado,
         fatorImputacao: consolidadoAnterior > 0 ? Math.min(1, valor / consolidadoAnterior) : 0,
-        valorAmortizado: roundMoneyValue(amortizadoReal)
+        valorAmortizado: roundMoneyValue(amortizadoReal),
+        multa: reducaoRubricaPagamento(origem, dados, '(+)Multa'),
+        juros: roundMoneyValue(reducaoRubricaPagamento(origem, dados, '(+)Juros')
+          + reducaoRubricaPagamento(origem, dados, '(+)Juros da Poupança')),
+        selic: reducaoRubricaPagamento(origem, dados, '(+)SELIC')
       };
       dados.dataConsolidacao = data;
       dados.tituloSecao = `Consolidação ${String((dados._indicePG || 0) + 2).padStart(2, '0')}`;
@@ -6316,7 +6345,7 @@
       if (valor === 0) {
         const saida = structuredClone(origem);
         saida._indicePG = indicePG;
-        return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado, 0, excedenteAutorizado);
+        return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado, 0, excedenteAutorizado, origem);
       }
       const fator = valor / consolidado;
 
@@ -6393,7 +6422,7 @@
         saida.modoSapiensAtualizacao = 'valor';
         saida._indicePG = indicePG;
         return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado,
-          roundMoneyValue(valorNumeroLinha(origem, 'Saldo Atualizado') - total.saldoAtualizado), excedenteAutorizado);
+          roundMoneyValue(valorNumeroLinha(origem, 'Saldo Atualizado') - total.saldoAtualizado), excedenteAutorizado, origem);
       }
 
       const campos = calcularCamposSimples(dadosSimplesParaCampos(origem));
@@ -6424,7 +6453,7 @@
       if (!saida.modoMulta) saida.modoMulta = origem.modoMulta || modoEncargoSelecionado('multa');
       if (!saida.modoSelic) saida.modoSelic = origem.modoSelic || modoEncargoSelecionado('selic');
       saida._indicePG = indicePG;
-      return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado, amortizadoReal, excedenteAutorizado);
+      return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado, amortizadoReal, excedenteAutorizado, origem);
     }
 
     function atualizarEstadoBotaoPagamento() {
@@ -6546,6 +6575,7 @@
           }
         }
         const dados = criarConsolidacaoPagamento(valor, estado.data, null, origem, autorizado);
+        identificarPagamentoManual(dados.pagamento);
         simulacoesAdicionais.push(dados);
         fecharModalLancamentoPagamento();
         renderizarAtualizacoes();
@@ -6763,14 +6793,128 @@
       }
     }
 
-    function agruparValoresRelacaoPorData(pagamentos) {
-      const totais = new Map();
-      for (const pagamento of pagamentos) {
-        const data = pagamento.dataPagamento;
-        const valor = moedaParaNumero(pagamento.valorPago);
-        totais.set(data, roundMoneyValue((totais.get(data) || 0) + valor));
+    const colunasResumoPagamentos = [
+      'Número do pagamento', 'Data do pagamento', 'Valor pago (R$)', 'Multa', 'Juros', 'Selic', 'Amortização'
+    ];
+    const camposMonetariosResumo = ['valor', 'multa', 'juros', 'selic', 'amortizacao'];
+
+    function chaveNumeroPagamento(numero) {
+      return String(numero).trim().replace(/^0+(?=\d)/, '');
+    }
+
+    function unirRegistrosPagamento(...listas) {
+      const registros = new Map();
+      for (const lista of listas) {
+        for (const item of lista || []) registros.set(chaveNumeroPagamento(item.numero), item);
       }
-      return totais;
+      return [...registros.values()];
+    }
+
+    function extrairPagamentosDaMemoria(modelo) {
+      const registros = [];
+      const data = String.raw`\d{2}/\d{2}/\d{4}`;
+      const dinheiro = String.raw`-?[\d.]+,\d{2}`;
+      const rubrica = `(${dinheiro}|[–—-])`;
+      const linhaPagamento = new RegExp(
+        String.raw`^.+?\s+\d+\s+(?:${data}|[–—-])\s+(${data})\s+(?:R\$\s*)?(${dinheiro})\s+`
+        + Array(4).fill(rubrica).join(String.raw`\s+`)
+        + String.raw`\s+(\d+)(?:\s|$)`
+      );
+      let noResumo = false;
+      for (const {text} of modelo.linhas || []) {
+        const linha = normalizarLinhaTextoPDF(text);
+        const normalizada = normalizarTextoBusca(linha);
+        if (/^RESUMO\s*-\s*PAGAMENTO\s*\/\s*PARCELAMENTO/.test(normalizada)) noResumo = true;
+        else if (/^(?:TOTAL\b|(?:ANEXO\s*-\s*)?COMPOSICAO DO DEBITO|CONSOLIDACAO (?:DO DEBITO|EM))/.test(normalizada)) noResumo = false;
+        if (!noResumo) continue;
+        const resultado = linha.match(linhaPagamento);
+        if (!resultado) continue;
+        const [, dataPagamento, pago, multa, juros, selic, amortizacao, numero] = resultado;
+        const valor = moedaParaNumero(pago);
+        if (!parseDataPtBr(dataPagamento) || !(valor > 0)) continue;
+        registros.push({numero, data: dataPagamento, valor,
+          multa: moedaParaNumero(multa), juros: moedaParaNumero(juros),
+          selic: moedaParaNumero(selic), amortizacao: moedaParaNumero(amortizacao)});
+      }
+      return unirRegistrosPagamento(registros);
+    }
+
+    function reducaoRubricaPagamento(origem, destino, rotulo) {
+      const descricao = normalizarTextoBusca(rotulo);
+      const valorDaRubrica = dados => moedaParaNumero(dados?.linhas?.find(
+        linha => normalizarTextoBusca(linha.descricao) === descricao)?.valor);
+      return roundMoneyValue(valorDaRubrica(origem) - valorDaRubrica(destino));
+    }
+
+    function somarValoresPagamento(registros, campo = 'valor') {
+      return roundMoneyValue(registros.reduce((soma, item) => soma + item[campo], 0));
+    }
+
+    function validarValorImportado(valor, registros = []) {
+      const importado = somarValoresPagamento(registros);
+      if (valor < importado) throw new Error(`O valor deve incluir o total de R$ ${numeroParaMoeda(importado)} dos pagamentos importados. Remova o grupo para excluí-los.`);
+    }
+
+    function identificarPagamentoManual(pagamento) {
+      const importado = somarValoresPagamento(pagamento.registrosDaRelacao || []);
+      if (pagamento.valor > importado && !pagamento.numeroManual) {
+        pagamento.numeroManual = `PGsimulado${String(++sequenciaPagamentoManual).padStart(2, '0')}`;
+      }
+    }
+
+    function registrosPagamentoSimulado(pagamento) {
+      const registros = [...(pagamento.registrosDaRelacao || [])];
+      const valorManual = roundMoneyValue(pagamento.valor - somarValoresPagamento(registros));
+      if (valorManual > 0 && pagamento.numeroManual) {
+        registros.push({numero: pagamento.numeroManual, data: pagamento.data, valor: valorManual});
+      }
+      // Distribui o resultado da imputação do dia por valor pago, preservando os centavos do total.
+      const rubricas = {multa: pagamento.multa, juros: pagamento.juros, selic: pagamento.selic, amortizacao: pagamento.valorAmortizado};
+      let acumulado = 0;
+      return registros.map(item => {
+        const antes = acumulado / pagamento.valor;
+        acumulado = roundMoneyValue(acumulado + item.valor);
+        const depois = acumulado / pagamento.valor;
+        const rateio = Object.fromEntries(Object.entries(rubricas).map(([campo, valor]) =>
+          [campo, roundMoneyValue(roundMoneyValue(valor * depois) - roundMoneyValue(valor * antes))]));
+        return {...item, ...rateio};
+      });
+    }
+
+    function obterResumoPagamentos() {
+      const simulados = simulacoesAdicionais.flatMap(dados => dados.pagamento ? registrosPagamentoSimulado(dados.pagamento) : []);
+      return unirRegistrosPagamento(simulados, pagamentosMemoriaPrincipal, ...simulacoesAdicionais.map(dados => dados.pagamentosMemoria))
+        .sort((a, b) => compararDatasPtBr(a.data, b.data));
+    }
+
+    function indiceUltimaConsolidacaoVisivel() {
+      return simulacoesAdicionais.findLastIndex(dados => !dados._etapaPagamento?.oculta);
+    }
+
+    function valoresLinhaResumoPagamento(item) {
+      return [item.numero, item.data, ...camposMonetariosResumo.map(campo => numeroParaMoeda(item[campo]))];
+    }
+
+    function renderizarResumoPagamentos() {
+      document.querySelectorAll('[data-resumo-pagamentos]').forEach(painel => painel.replaceChildren());
+      const ultimo = indiceUltimaConsolidacaoVisivel();
+      const seletor = ultimo >= 0 ? `[data-atualizacao="${ultimo}"]`
+        : getTipoDebitoSelecionado() === 'TCFA_ACUMULADO' ? '#areaTcfaAcumulado' : '#areaTabelaSimples';
+      const painel = document.querySelector(`${seletor} [data-resumo-pagamentos]`);
+      if (!painel) return;
+      const registros = exibirResumoPagamentos ? obterResumoPagamentos() : [];
+      painel.className = 'resumo-pagamentos';
+      painel.innerHTML = `
+        <label class="no-print"><input type="checkbox" ${exibirResumoPagamentos ? 'checked' : ''}> Exibir resumo dos pagamentos</label>
+        ${exibirResumoPagamentos ? `<div class="rolagem-resumo-pagamentos"><table>
+          <caption>Resumo dos pagamentos</caption>
+          <thead><tr>${colunasResumoPagamentos.map(coluna => `<th scope="col">${coluna}</th>`).join('')}</tr></thead>
+          <tbody>${registros.length ? registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
+            .map(valor => `<td>${escapeHtml(valor)}</td>`).join('')}</tr>`).join('')
+            : '<tr><td colspan="7">Nenhum pagamento registrado.</td></tr>'}</tbody>
+          <tfoot><tr><th colspan="2" scope="row">Total</th>${camposMonetariosResumo.map(campo =>
+            `<td>${numeroParaMoeda(somarValoresPagamento(registros, campo))}</td>`).join('')}</tr></tfoot>
+        </table></div>` : ''}`;
     }
 
     function incluirPagamentosSelecionados() {
@@ -6780,18 +6924,37 @@
         return;
       }
       const grupos = document.getElementById('gruposPagamento');
+      const jaIncluidos = new Set(obterResumoPagamentos().map(item => chaveNumeroPagamento(item.numero)));
+      for (const grupo of grupos.children) {
+        for (const item of grupo.registrosDaRelacao || []) jaIncluidos.add(chaveNumeroPagamento(item.numero));
+      }
+      const porData = new Map();
+      for (const entrada of selecionados) {
+        const item = entrada.pagamento;
+        const chave = chaveNumeroPagamento(item.numeroPagamento);
+        if (jaIncluidos.has(chave)) continue;
+        jaIncluidos.add(chave);
+        const registros = porData.get(item.dataPagamento) || [];
+        registros.push({numero: item.numeroPagamento, data: item.dataPagamento, valor: moedaParaNumero(item.valorPago)});
+        porData.set(item.dataPagamento, registros);
+      }
+      if (!porData.size) {
+        document.getElementById('erroLancamentoPagamento').textContent = 'Os pagamentos selecionados já foram incluídos.';
+        return;
+      }
       const primeiro = grupos.firstElementChild;
       if (grupos.children.length === 1 && !primeiro.memoria &&
           primeiro.querySelector('[data-data-pagamento]').value === dadosPagamentoModal.data &&
           !primeiro.querySelector('[data-valor-pagamento]').value.trim()) primeiro.remove();
-      const totais = agruparValoresRelacaoPorData(selecionados.map(input => input.pagamento));
-      for (const [data, valor] of totais) {
+      for (const [data, registros] of porData) {
         const grupo = [...grupos.children].find(item => item.querySelector('[data-data-pagamento]').value === data)
           || adicionarGrupoPagamento(false);
         const entrada = grupo.querySelector('[data-data-pagamento]');
         const quantia = grupo.querySelector('[data-valor-pagamento]');
         entrada.value = data;
-        quantia.value = numeroParaMoeda(roundMoneyValue(moedaParaNumero(quantia.value) + valor));
+        entrada.readOnly = true;
+        grupo.registrosDaRelacao = [...(grupo.registrosDaRelacao || []), ...registros];
+        quantia.value = numeroParaMoeda(roundMoneyValue(moedaParaNumero(quantia.value) + somarValoresPagamento(registros)));
       }
       const dataGrupo = item => item.querySelector('[data-data-pagamento]').value;
       const ordenados = [...grupos.children].sort((a, b) => {
@@ -6876,7 +7039,8 @@
           if (!parseDataPtBr(data.value) || memoria.dataConsolidacao !== data.value) {
             throw new Error('A data de consolidação da memória deve coincidir com a data do pagamento.');
           }
-          grupo.memoria = {dados: memoria, linhas: modelo.linhas.map(({text}) => ({text}))};
+          grupo.memoria = {dados: memoria, linhas: modelo.linhas.map(({text}) => ({text})),
+            pagamentos: extrairPagamentosDaMemoria(modelo)};
           renderizarTaxasPagamento(grupo, memoria, tipo);
           taxas.hidden = carregar.disabled;
           status.textContent = 'CARREGADO';
@@ -6921,7 +7085,9 @@
             throw new Error('Carregue uma memória com data de consolidação igual à data do pagamento.');
           }
           if (usarMemoria) grupo.leitoresTaxas.forEach(ler => ler());
-          return {data, valor, memoria: usarMemoria ? grupo.memoria : null};
+          const registrosDaRelacao = grupo.registrosDaRelacao || [];
+          validarValorImportado(valor, registrosDaRelacao);
+          return {data, valor, registrosDaRelacao, memoria: usarMemoria ? grupo.memoria : null};
         } catch (erro) {
           throw new Error(`Pagamento ${indice + 1}. ${erro.message}`);
         }
@@ -6952,6 +7118,7 @@
         nova.modoMulta = 'sicafi';
         nova.modoSelic = 'sicafi';
       }
+      nova.pagamentosMemoria = pagamento.memoria.pagamentos;
       return registrarReferenciaMemoriaAtualizacao(nova);
     }
 
@@ -6975,6 +7142,7 @@
             const antes = pagamento.memoria ? atualizarPagamentoPorMemoria(pagamento, anterior)
               : espelho ? structuredClone(anterior) : await criarAtualizacaoAutomatica(pagamento.data, null, anterior);
             if (!pagamento.memoria && !espelho) configurarAtualizacaoAutomaticaDoPagamento(antes);
+            if (espelho) delete antes.pagamentosMemoria;
             antes._etapaPagamento = {oculta: exibicao !== 'ambas' || mesmaData, antes: true, espelho};
             etapas.push(antes);
             anterior = antes;
@@ -6987,6 +7155,7 @@
             return {etapas, interrompido: true};
           }
           const depois = criarConsolidacaoPagamento(pagamento.valor, pagamento.data, indiceInicial + etapas.length, anterior, excedente);
+          depois.pagamento.registrosDaRelacao = pagamento.registrosDaRelacao || [];
           depois._etapaPagamento = {oculta: exibicao === 'final' && (i !== pagamentos.length - 1 || dataFinal !== pagamento.data)};
           etapas.push(depois);
           anterior = depois;
@@ -7036,6 +7205,9 @@
             return autorizado;
           }
         );
+        for (const {pagamento} of etapas) {
+          if (pagamento) identificarPagamentoManual(pagamento);
+        }
         simulacoesAdicionais.push(...etapas);
         estado.processando = false;
         fecharModalLancamentoPagamento();
@@ -7493,6 +7665,8 @@
           if (decisao.remover) removerConsolidacoesPosteriores(indiceDestino);
         }
         dados.statusMemoria = 'carregado';
+        dados.pagamentosMemoria = unirRegistrosPagamento(
+          simulacoesAdicionais[indiceDestino]?.pagamentosMemoria || [], extrairPagamentosDaMemoria(modelo));
         registrarReferenciaMemoriaAtualizacao(dados);
         const criandoNovaConsolidacao = indiceDestino === null || !simulacoesAdicionais[indiceDestino];
         if (indiceDestino !== null && simulacoesAdicionais[indiceDestino]) {
@@ -7793,6 +7967,7 @@
         dados._taxasComponentesPagamento ||= anterior._taxasComponentesPagamento;
       }
       atualizarStatusMemoriaAtualizacaoConformeDados(dados);
+      dados.pagamentosMemoria = anterior?.pagamentosMemoria;
       dados._etapaPagamento = anterior?._etapaPagamento;
       simulacoesAdicionais[indice] = dados;
       if (marcarPosteriores) {
@@ -8050,6 +8225,8 @@
     function reaplicarEdicoesPagamento(novo, anterior) {
       const edicoes = anterior._edicoesPagamento || {};
       const pagamento = novo.pagamento;
+      pagamento.registrosDaRelacao = anterior.pagamento.registrosDaRelacao;
+      pagamento.numeroManual = anterior.pagamento.numeroManual;
       const taxasSimples = {};
       for (const [campo, valor] of Object.entries(edicoes)) {
         if (/^(percentual|dataInicio|dataFim)(Multa|Selic)$/.test(campo)) taxasSimples[campo] = valor;
@@ -8443,6 +8620,7 @@
         } else {
           atualizarStatusMemoriaAtualizacaoConformeDados(dadosReprocessados);
         }
+        dadosReprocessados.pagamentosMemoria = dadosAtuais.pagamentosMemoria;
         dadosReprocessados._etapaPagamento = simulacoesAdicionais[indice]?._etapaPagamento;
         simulacoesAdicionais[indice] = dadosReprocessados;
         marcarAtualizacoesPosterioresParaReprocessar(indice);
@@ -8602,6 +8780,7 @@
         recalculada.reprocessamentoPendente = false;
         recalculada.reprocessamentoOrigemIndice = null;
         atualizarStatusMemoriaAtualizacaoConformeDados(recalculada);
+        recalculada.pagamentosMemoria = original.pagamentosMemoria;
         recalculada._etapaPagamento = simulacoesAdicionais[indice]?._etapaPagamento;
         simulacoesAdicionais[indice] = recalculada;
         if (decisao.remover) removerConsolidacoesPosteriores(indice);
@@ -8635,6 +8814,7 @@
       const container = tipo === 'TCFA_ACUMULADO' ? containerAcum : containerSimples;
       if (!container) return;
       atualizarLinhaTempoPagamentos();
+      const ultimoIndice = indiceUltimaConsolidacaoVisivel();
       let numeroVisivel = 1;
       container.innerHTML = simulacoesAdicionais.map((dados, idx) => {
         if (dados._etapaPagamento?.oculta) return '';
@@ -8654,6 +8834,7 @@
             </div>
           </div>
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, editarEtapa ? idx : null) : ''}
+          ${idx === ultimoIndice ? '<div data-resumo-pagamentos></div>' : ''}
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? '<div class="subtitulo-tabela">Consolidação do débito</div>' : ''}
           ${htmlTabelaConsolidacaoDados(dados, editarEtapa ? idx : null)}
           ${dados.consolidacaoPG && dados._etapaPagamento ? `<label class="valor-pagamento-editavel no-print">Valor do pagamento
@@ -8663,6 +8844,7 @@
           </div>
         </div>`;
       }).join('');
+      renderizarResumoPagamentos();
       sincronizarConsolidacoesRetrateis();
       container.querySelectorAll('.bloco-atualizacao').forEach(blocoEl => {
         const indice = Number(blocoEl.dataset.atualizacao);
@@ -8687,10 +8869,12 @@
             return;
           }
           try {
+            validarValorImportado(valor, atual.pagamento.registrosDaRelacao);
             await executarEdicaoEmConsolidacaoAnterior(indice, true, () => {
               const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice, undefined,
                 atual.pagamento.excedenteAutorizado && valor <= atual.pagamento.valor);
               const ajustado = reaplicarEdicoesPagamento(novo, atual);
+              identificarPagamentoManual(ajustado.pagamento);
               ajustado._etapaPagamento = atual._etapaPagamento;
               simulacoesAdicionais[indice] = ajustado;
               renderizarAtualizacoes();
@@ -8815,13 +8999,18 @@
       const dados = simulacoesAdicionais[indice];
       if (!dados) return;
       const numero = 1 + simulacoesAdicionais.slice(0, indice + 1).filter(d => !d._etapaPagamento?.oculta).length;
-      await gerarPdfDados({ ...dados, tituloSecao: `Consolidação ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
+      const resumoPagamentos = exibirResumoPagamentos && indice === indiceUltimaConsolidacaoVisivel()
+        ? obterResumoPagamentos() : null;
+      await gerarPdfDados({ ...dados, resumoPagamentos, tituloSecao: `Consolidação ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
     }
 
     function obterTodasSimulacoesPdf() {
       const atual = coletarDadosPdf();
       atual.tituloSecao = 'Consolidação 01';
-      return [atual, ...simulacoesAdicionais.filter(d => !d._etapaPagamento?.oculta).map((d, i) => ({ ...d, tituloSecao: `Consolidação ${String(i + 2).padStart(2, '0')}` }))];
+      const simulacoes = [atual, ...simulacoesAdicionais.filter(d => !d._etapaPagamento?.oculta)
+        .map((d, i) => ({...d, tituloSecao: `Consolidação ${String(i + 2).padStart(2, '0')}`}))];
+      if (exibirResumoPagamentos) simulacoes.at(-1).resumoPagamentos = obterResumoPagamentos();
+      return simulacoes;
     }
 
     async function gerarPdfConsolidadoTodasSimulacoes() {
@@ -9089,6 +9278,50 @@
 
       novaPagina();
 
+      function desenharResumoPagamentosPdf(registros) {
+        const larguras = [110, 95, 70, 57, 57, 57, tabelaLargura - 446];
+        const alturaResumo = 16;
+
+        function desenharLinha(valores, cabecalho = false, total = false) {
+          let x = x0;
+          valores.forEach((valor, i) => {
+            celula(x, y, larguras[i], alturaResumo, cabecalho || total ? '0.88' : '0.97', valor, {
+              alinhamento: i === 1 || cabecalho ? 'center' : i >= 2 ? 'right' : 'left',
+              negrito: cabecalho || total
+            });
+            x += larguras[i];
+          });
+          y -= alturaResumo;
+        }
+
+        function desenharCabecalho() {
+          celula(x0, y, tabelaLargura, alturaResumo, '0.84', 'Resumo dos pagamentos', {alinhamento: 'center', negrito: true});
+          y -= alturaResumo;
+          desenharLinha(colunasResumoPagamentos, true);
+        }
+
+        garantirEspaco(alturaResumo * 3);
+        desenharCabecalho();
+        if (!registros.length) {
+          celula(x0, y, tabelaLargura, alturaResumo, '0.97', 'Nenhum pagamento registrado.');
+          y -= alturaResumo;
+        }
+        for (const [indice, item] of registros.entries()) {
+          const linhasNecessarias = indice === registros.length - 1 ? 2 : 1;
+          if (y - alturaResumo * linhasNecessarias < margemInferior) {
+            novaPagina();
+            desenharCabecalho();
+          }
+          desenharLinha(valoresLinhaResumoPagamento(item));
+        }
+        if (y - alturaResumo < margemInferior) {
+          novaPagina();
+          desenharCabecalho();
+        }
+        desenharLinha(['Total', '', ...camposMonetariosResumo.map(campo => numeroParaMoeda(somarValoresPagamento(registros, campo)))], false, true);
+        y -= 10;
+      }
+
       function desenharConsolidacaoPdf(dadosItem, indiceSimulacao, mostrarTituloSecao) {
         if (indiceSimulacao > 0) {
           novaPagina();
@@ -9212,6 +9445,7 @@
           y -= 14;
         }
 
+        if (dadosItem.resumoPagamentos) desenharResumoPagamentosPdf(dadosItem.resumoPagamentos);
         if (dadosItem.numeroDebito) {
           garantirEspaco(alturaLinha);
           celula(x0, y, colunas[0], alturaLinha, '0.88', 'Nº do débito:', { negrito: true });
@@ -9431,6 +9665,7 @@
         return;
       }
       const dados = coletarDadosPdf();
+      if (exibirResumoPagamentos && indiceUltimaConsolidacaoVisivel() < 0) dados.resumoPagamentos = obterResumoPagamentos();
       const imagensCabecalho = await carregarImagensCabecalhoPDF();
       const pdf = construirPdfConsolidacao(dados, imagensCabecalho);
       const blob = new Blob([pdf], { type: 'application/pdf' });
@@ -9473,6 +9708,13 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       document.addEventListener('keydown', avancarComEnter);
+      document.addEventListener('change', event => {
+        if (!event.target.matches('[data-resumo-pagamentos] input[type="checkbox"]')) return;
+        const painel = event.target.closest('[data-resumo-pagamentos]');
+        exibirResumoPagamentos = event.target.checked;
+        renderizarResumoPagamentos();
+        painel.querySelector('input')?.focus();
+      });
       document.addEventListener('focusin', event => {
         const el = event.target;
         if (el instanceof HTMLInputElement && el.closest('#areaTabelaSimples, #areaTcfaAcumulado') && !el.closest('.bloco-atualizacao')) {
