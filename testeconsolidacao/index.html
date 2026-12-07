@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_101 -->
+  <!-- Versão: simulador_consolidacao_debito_v_102 -->
 
   <style>
     :root {
@@ -3345,14 +3345,38 @@
       return somarRowsComposicao(rows, false);
     }
 
+    function atualizarResumoEncargosSimples() {
+      const parcial = moedaParaNumero(valorCampo('totalParcial'));
+      const encargos = roundMoneyValue(parcial * percentualParaFracao(valorCampo('percentualEncargos')));
+      setValor('valorEncargos', encargos);
+      setValor('valorConsolidado', parcial + encargos);
+    }
+
+    function preverEncargosPrincipalAcumulado(input) {
+      if (!dadosTcfaAcumulado || existemConsolidacoesPosteriores(-1)) return;
+      const percentual = parseNumeroFlexivel(input.value);
+      const total = aplicarEncargosNaComposicao(clonarRowsComposicao(dadosTcfaAcumulado.rows), percentual);
+      setValor('acumValorEncargos', total.encargosValor);
+      setValor('acumValorConsolidado', moedaParaNumero(valorCampo('acumTotalParcial')) + total.encargosValor);
+    }
+
     async function alterarEncargosPrincipalAcumulado(input) {
       const estado = dadosTcfaAcumulado;
       if (!estado) return;
       const percentual = parseNumeroFlexivel(input.value);
-      if (percentual === estado.percentualEncargos || !await solicitarAlteracaoDeDadosAnteriores(-1)) {
+      const subtotal = moedaParaNumero(valorCampo('acumTotalParcial'));
+      const divergenciaZero = percentual === 0 && (estado.valorEncargos !== 0 ||
+        estado.valorConsolidado !== subtotal || estado.rows.some(row => row.encargosPct || row.encargosValor));
+      if ((percentual === estado.percentualEncargos && !divergenciaZero) ||
+          !await solicitarAlteracaoDeDadosAnteriores(-1) || dadosTcfaAcumulado !== estado) {
         input.value = formatarPctNumero(estado.percentualEncargos);
+        if (dadosTcfaAcumulado === estado && !existemConsolidacoesPosteriores(-1)) {
+          setValor('acumValorEncargos', estado.valorEncargos);
+          setValor('acumValorConsolidado', estado.valorConsolidado);
+        }
         return;
       }
+      estado.totalParcial = subtotal;
       estado.percentualEncargos = percentual;
       const total = aplicarEncargosNaComposicao(estado.rows, percentual);
       if (estado.totaisComposicao) {
@@ -3582,7 +3606,10 @@
         input.dataset.percentBound = '1';
         if (input.id === 'acumPercentualEncargos') {
           input.addEventListener('focus', () => input.select());
-          input.addEventListener('input', () => { input.value = input.value.replace(/[^0-9,.%]/g, ''); });
+          input.addEventListener('input', () => {
+            input.value = input.value.replace(/[^0-9,.%]/g, '');
+            preverEncargosPrincipalAcumulado(input);
+          });
           input.addEventListener('blur', () => alterarEncargosPrincipalAcumulado(input));
           return;
         }
@@ -3660,6 +3687,9 @@
       dadosTcfaAcumulado.valorPoupanca = jurosPoupanca;
       setValor('acumValorJurosPoupanca', jurosPoupanca);
       setValor('acumValorSelic', selic);
+      dadosTcfaAcumulado.totalParcial = totalParcial;
+      dadosTcfaAcumulado.valorEncargos = encargos;
+      dadosTcfaAcumulado.valorConsolidado = valorConsolidado;
       setValor('acumTotalParcial', totalParcial);
       setValor('acumValorEncargos', encargos);
       setValor('acumValorConsolidado', valorConsolidado);
@@ -4322,16 +4352,22 @@
         input.value = input.value.replace(/[^0-9,.%]/g, '');
         if (String(parseNumeroFlexivel(input.value)) === input.dataset.valorNoFoco ||
             edicaoPrimeiraConsolidacaoAguardandoConfirmacao(input)) return;
-        registrarEdicaoCampo(input);
-        atualizarCalculos();
+        if (input.id === 'percentualEncargos') atualizarResumoEncargosSimples();
+        else {
+          registrarEdicaoCampo(input);
+          atualizarCalculos();
+        }
       });
 
       input.addEventListener('blur', () => {
         const valor = parseNumeroFlexivel(input.value);
         input.value = numeroParaPercentual(valor);
         if (String(valor) === input.dataset.valorNoFoco) return;
-        registrarEdicaoCampo(input);
-        atualizarCalculos();
+        if (input.id === 'percentualEncargos') atualizarResumoEncargosSimples();
+        else {
+          registrarEdicaoCampo(input);
+          atualizarCalculos();
+        }
       });
     }
 
@@ -7742,6 +7778,23 @@
     function aplicarAlteracaoConsolidacaoAtualizacao(dadosOriginais, campo, valorNumerico) {
       if (!dadosOriginais) return dadosOriginais;
       const dados = JSON.parse(JSON.stringify(dadosOriginais));
+      if (campo === 'percentualEncargos') {
+        const parcial = valorNumeroLinha(dados, 'Total Parcial');
+        let encargos = roundMoneyValue(parcial * valorNumerico / 100);
+        if (dados.tipoDebito === 'TCFA_ACUMULADO') {
+          const total = aplicarEncargosNaComposicao(dados.composicao, valorNumerico);
+          dados.totalComposicao = total;
+          encargos = total.encargosValor;
+          dados._encargosEditadosNestaEtapa = true;
+        }
+        alterarLinhaDadosAtualizacao(dados, 'Encargos Legais', {
+          percentual: numeroParaPercentual(valorNumerico), valor: numeroParaMoeda(encargos)
+        });
+        alterarLinhaDadosAtualizacao(dados, 'Valor Consolidado', {
+          valor: numeroParaMoeda(roundMoneyValue(parcial + encargos))
+        });
+        return dados;
+      }
       if (dados.tipoDebito !== 'TCFA_ACUMULADO') {
         const campos = dadosSimplesParaCampos(dados);
         if (campo === 'somatorioAmortizacao') campos.somatorioAmortizacao = valorNumerico;
@@ -7765,7 +7818,6 @@
           campos.modoCorrecaoMonetaria = 'preservar';
         }
         if (campo === 'percentualJuros') campos.percentualJuros = valorNumerico;
-        if (campo === 'percentualEncargos') campos.percentualEncargos = valorNumerico;
         const novo = dadosPdfDeCamposSimples(campos);
         copiarMetadadosAtualizacao(dadosOriginais, novo);
         if (['somatorioAmortizacao', 'compensacaoEstadual', 'somatorioSapiens', 'correcaoMonetaria', 'amortizacaoCorrecaoMonetariaSapiensDivida'].includes(campo)) {
@@ -7789,18 +7841,6 @@
       }
       if (campo === 'correcaoMonetaria') alterarLinhaDadosAtualizacao(dados, 'Correção Monetária', { valor: numeroParaMoeda(valorNumerico) });
       if (campo === 'valorJuros') alterarLinhaDadosAtualizacao(dados, 'Juros', { valor: numeroParaMoeda(valorNumerico) });
-      if (campo === 'percentualEncargos') {
-        const total = aplicarEncargosNaComposicao(dados.composicao, valorNumerico);
-        dados.totalComposicao = total;
-        alterarLinhaDadosAtualizacao(dados, 'Encargos Legais', {
-          percentual: numeroParaPercentual(valorNumerico), valor: numeroParaMoeda(total.encargosValor)
-        });
-        alterarLinhaDadosAtualizacao(dados, 'Valor Consolidado', {
-          valor: numeroParaMoeda(roundMoneyValue(valorNumeroLinha(dados, 'Total Parcial') + total.encargosValor))
-        });
-        dados._encargosEditadosNestaEtapa = true;
-        return dados;
-      }
       const novo = recomporDadosAcumuladoAtualizacao(dados);
       copiarMetadadosAtualizacao(dadosOriginais, novo);
       if (['somatorioAmortizacao', 'compensacaoEstadual', 'somatorioSapiens', 'correcaoMonetaria', 'valorJuros'].includes(campo)) {
