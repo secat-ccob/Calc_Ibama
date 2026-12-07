@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_102 -->
+  <!-- Versão: simulador_consolidacao_debito_v_103 -->
 
   <style>
     :root {
@@ -1104,6 +1104,14 @@
     .grupo-pagamento legend { font-weight:bold; font-size:13px; }
     .grupo-pagamento .campo-valor-pagamento { display:block; margin-top:4px; }
     .grupo-pagamento .campo-data { width:145px; text-align:center; }
+    .campos-principais-pagamento { display:grid; grid-template-columns: minmax(130px, 155px) minmax(135px, 1fr); gap:12px; }
+    .campos-principais-pagamento .campo-data { width:100%; }
+    .importar-relacao-pagamentos { margin-bottom:12px; }
+    .importar-relacao-pagamentos > .btn { max-width:100%; white-space:normal; }
+    #painelRelacaoPagamentos { margin-top:8px; }
+    #listaRelacaoPagamentos { max-height:42vh; overflow:auto; margin-top:10px; font-size:13px; }
+    #listaRelacaoPagamentos label { display:flex; align-items:center; gap:8px; padding:7px; border-bottom:1px solid #e1e8e3; cursor:pointer; }
+    @media(max-width:400px) { .campos-principais-pagamento { grid-template-columns:1fr; gap:4px; } }
     .modos-grupo-pagamento, .acoes-grupos-pagamento { display:flex; flex-wrap:wrap; gap:8px; }
     .modos-grupo-pagamento { margin:10px 0; font-size:13px; }
     .acoes-grupos-pagamento { margin-right:auto; }
@@ -1618,7 +1626,26 @@
           </div>
           <div data-etapa-pagamento="diversos" hidden>
             <p id="avisoDataPagamentos" class="aviso-data-pagamentos"></p>
+            <div class="importar-relacao-pagamentos">
+              <button type="button" class="btn" id="btnExibirRelacaoPagamentos">Inserir pagamentos a partir de uma relação de pagamentos (PDF)</button>
+              <div class="btnbar" id="painelRelacaoPagamentos" hidden>
+                <button type="button" class="btn" id="btnCarregarRelacaoPagamentos">Carregar relação de pagamentos</button>
+                <span id="statusRelacaoPagamentos" class="upload-status" role="status"></span>
+                <input id="arquivoRelacaoPagamentos" type="file" accept=".pdf,application/pdf" hidden>
+              </div>
+            </div>
             <div id="gruposPagamento"></div>
+          </div>
+          <div data-etapa-pagamento="selecaoRelacao" hidden>
+            <div class="btnbar">
+              <button type="button" class="btn" id="btnMarcarTodosPagamentos">Marcar todos</button>
+              <button type="button" class="btn" id="btnDesmarcarTodosPagamentos">Desmarcar todos</button>
+            </div>
+            <div id="listaRelacaoPagamentos" aria-label="Pagamentos disponíveis"></div>
+            <div class="acoes-lancamento-pagamento">
+              <button type="button" class="btn btn-primary" id="btnIncluirPagamentos">Incluir pagamentos</button>
+              <button type="button" class="btn" id="btnCancelarSelecaoPagamentos">Cancelar</button>
+            </div>
           </div>
           <div data-etapa-pagamento="exibicao" class="opcoes-exibicao-pagamento" hidden>
             <label id="opcaoPagamentoFinal"><input type="radio" name="exibicaoPagamentos" value="final"> Mostrar apenas a consolidação em</label>
@@ -1627,7 +1654,7 @@
             <label><input type="radio" name="exibicaoPagamentos" value="ambas"> <span>Mostrar consolidações antes e após cada pagamento</span></label>
           </div>
           <div id="erroLancamentoPagamento" class="erro-lancamento-pagamento" role="alert" aria-live="polite"></div>
-          <div class="acoes-lancamento-pagamento">
+          <div class="acoes-lancamento-pagamento" id="rodapeLancamentoPagamento">
             <div id="acoesGruposPagamento" class="acoes-grupos-pagamento" hidden>
               <button type="button" class="btn" id="btnAdicionarPagamento">Adicionar</button>
               <button type="button" class="btn" id="btnRemoverPagamento">Remover</button>
@@ -6397,7 +6424,7 @@
         showToast('Informe uma data de consolidação válida antes de lançar o pagamento.', 'error');
         return;
       }
-      dadosPagamentoModal = { data, tipo, elementosBloqueados: [] };
+      dadosPagamentoModal = { data, tipo, sequenciaGrupos:0, elementosBloqueados: [] };
       focoAnteriorPagamento = document.activeElement;
       const modal = document.getElementById('modalLancamentoPagamento');
       const valor = document.getElementById('campoValorLancamentoPagamento');
@@ -6411,6 +6438,12 @@
       mesmoDia.textContent = `Simular entrada de pagamento em ${data}`;
       mesmoDia.disabled = Boolean(simulacoesAdicionais.at(-1)?.consolidacaoPG);
       document.getElementById('gruposPagamento').replaceChildren();
+      document.getElementById('listaRelacaoPagamentos').replaceChildren();
+      document.getElementById('painelRelacaoPagamentos').hidden = true;
+      const statusRelacao = document.getElementById('statusRelacaoPagamentos');
+      statusRelacao.textContent = '';
+      statusRelacao.classList.remove('ok');
+      document.getElementById('btnCarregarRelacaoPagamentos').disabled = false;
       for (let elemento = modal; elemento && elemento !== document.body; elemento = elemento.parentElement) {
         for (const irmao of elemento.parentElement.children) {
           if (irmao === elemento || irmao.inert) continue;
@@ -6423,6 +6456,11 @@
 
     function fecharModalLancamentoPagamento() {
       if (dadosPagamentoModal?.processando) return;
+      if (dadosPagamentoModal?.etapa === 'selecaoRelacao') {
+        mostrarEtapaPagamento('diversos');
+        document.getElementById('btnCarregarRelacaoPagamentos').focus();
+        return;
+      }
       for (const elemento of dadosPagamentoModal?.elementosBloqueados || []) elemento.inert = false;
       const modal = document.getElementById('modalLancamentoPagamento');
       modal.classList.remove('ativo');
@@ -6459,13 +6497,15 @@
         escolha: 'Simular entrada de pagamento',
         unico: `Lançamento de pagamento em ${estado.data}`,
         diversos: 'Lançamento de pagamento em datas diversas',
-        exibicao: 'Exibição das consolidações'
+        exibicao: 'Exibição das consolidações',
+        selecaoRelacao: 'Selecionar pagamentos da relação'
       };
       document.getElementById('tituloLancamentoPagamento').textContent = titulos[etapa];
       document.querySelectorAll('[data-etapa-pagamento]').forEach(painel => {
         painel.hidden = painel.dataset.etapaPagamento !== etapa;
       });
-      document.querySelector('.caixa-lancamento-pagamento').classList.toggle('pagamento-amplo', etapa === 'diversos');
+      document.querySelector('.caixa-lancamento-pagamento').classList.toggle('pagamento-amplo', ['diversos','selecaoRelacao'].includes(etapa));
+      document.getElementById('rodapeLancamentoPagamento').hidden = etapa === 'selecaoRelacao';
       document.getElementById('btnConfirmarLancamentoPagamento').hidden = etapa === 'escolha';
       document.getElementById('acoesGruposPagamento').hidden = etapa !== 'diversos';
       document.getElementById('btnVoltarPagamento').hidden = !['unico','diversos','exibicao'].includes(etapa);
@@ -6536,24 +6576,194 @@
       for (const row of memoria.rows || []) criarLinha(`Débito ${row.debito}`, taxasComponentePagamento, row);
     }
 
-    function adicionarGrupoPagamento() {
+    function normalizarLinhaTextoPDF(texto) {
+        return String(texto || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function extrairDebitoFiltroRelacaoPagamentos(linhas) {
+        for (const texto of linhas || []) {
+            const linha = normalizarLinhaTextoPDF(texto);
+            const m = linha.match(/D[ÉE]BITO\s*:\s*(\d+)/i);
+            if (m) return m[1] || '';
+        }
+        return '';
+    }
+
+    function interpretarLinhaPagamento(texto, contexto = {}) {
+        const linha = normalizarLinhaTextoPDF(texto);
+        if (!linha || /^Débito\s+/i.test(linha) || /^Nosso Número Bto\s+/i.test(linha) || /^Filtros:/i.test(linha) || /^NOME:/i.test(linha) || /^Pág\s+/i.test(linha)) return null;
+
+        // A leitura considera como obrigatórios apenas os campos usados pela calculadora.
+        // Receita, tipo de pagamento e baixado podem vir na mesma linha ou quebrados em linhas
+        // separadas no PDF, dependendo do tamanho do texto da receita.
+        const regexComDebito = /^(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d{2}\/\d{2}\/\d{4})\s+([\d.]+,\d{2})(?:\s+(.*))?$/i;
+        const comDebito = linha.match(regexComDebito);
+        if (comDebito) {
+            const complemento = comDebito[7] || '';
+            const tipo = complemento.match(/\b(Espontâneo|Obrigatório)\b/i)?.[1] || '';
+            return {
+                debito: comDebito[1] || '',
+                nossoNumeroBto: comDebito[2] || '',
+                nossoNumeroPgto: comDebito[3] || '',
+                numeroPagamento: comDebito[4] || '',
+                dataPagamento: comDebito[5] || '',
+                valorPago: comDebito[6] || '',
+                processo: '',
+                receita: complemento,
+                tipoPagamento: tipo,
+                baixado: ''
+            };
+        }
+
+        // Modelo de pesquisa por débito: a tabela não repete a coluna Débito.
+        // Nesse formato, o número é obtido do filtro "DEBITO:" exibido no próprio relatório.
+        const debitoFiltro = String(contexto.debitoFiltro || '').trim();
+        if (!debitoFiltro) return null;
+
+        const regexSemDebito = /^(\d+)\s+(\d+)\s+(\d+)\s+(\d{2}\/\d{2}\/\d{4})\s+([\d.]+,\d{2})(?:\s+(.*))?$/i;
+        const semDebito = linha.match(regexSemDebito);
+        if (!semDebito) return null;
+
+        const complemento = semDebito[6] || '';
+        const tipo = complemento.match(/\b(Espontâneo|Obrigatório)\b/i)?.[1] || '';
+        return {
+            debito: debitoFiltro,
+            nossoNumeroBto: semDebito[1] || '',
+            nossoNumeroPgto: semDebito[2] || '',
+            numeroPagamento: semDebito[3] || '',
+            dataPagamento: semDebito[4] || '',
+            valorPago: semDebito[5] || '',
+            processo: '',
+            receita: complemento,
+            tipoPagamento: tipo,
+            baixado: ''
+        };
+    }
+
+    function abrirSelecaoRelacaoPagamentos(pagamentos) {
+      const lista = document.getElementById('listaRelacaoPagamentos');
+      lista.replaceChildren();
+      for (const pagamento of pagamentos) {
+        const label = document.createElement('label');
+        const marcar = document.createElement('input');
+        marcar.type = 'checkbox';
+        marcar.checked = true;
+        marcar.pagamento = pagamento;
+        label.append(marcar, `${pagamento.dataPagamento} · R$ ${pagamento.valorPago} · Débito ${pagamento.debito} · Pagamento ${pagamento.numeroPagamento}`);
+        lista.append(label);
+      }
+      mostrarEtapaPagamento('selecaoRelacao');
+    }
+
+    async function carregarRelacaoPagamentosNaSimulacao(input) {
+      const arquivo = input.files?.[0];
+      if (!arquivo) return;
+      const estado = dadosPagamentoModal;
+      const status = document.getElementById('statusRelacaoPagamentos');
+      const botao = document.getElementById('btnCarregarRelacaoPagamentos');
+      const erroCampo = document.getElementById('erroLancamentoPagamento');
+      botao.disabled = true;
+      estado.carregandoRelacao = true;
+      status.classList.remove('ok');
+      status.textContent = 'CARREGANDO...';
+      erroCampo.textContent = '';
+      try {
+        const modelo = await extrairModeloPDF(arquivo, () => {});
+        if (dadosPagamentoModal !== estado || estado.etapa !== 'diversos') return;
+        const linhas = modelo.linhas.map(linha => linha.items.map(item => item.str).join(' '));
+        const debitoFiltro = extrairDebitoFiltroRelacaoPagamentos(linhas);
+        const todos = linhas.map(linha => interpretarLinhaPagamento(linha, {debitoFiltro})).filter(Boolean);
+        if (!todos.length) throw new Error('Não foi possível identificar pagamentos no PDF carregado.');
+        const hoje = textoDataAtualPtBr();
+        const posteriores = Boolean(simulacoesAdicionais.at(-1)?.consolidacaoPG);
+        const pagamentos = todos.filter(item => {
+          const ordem = compararDatasPtBr(item.dataPagamento, estado.data);
+          const limite = compararDatasPtBr(item.dataPagamento, hoje);
+          return ordem !== null && ordem >= (posteriores ? 1 : 0) && limite !== null && limite <= 0;
+        }).sort((a, b) => compararDatasPtBr(a.dataPagamento, b.dataPagamento));
+        status.classList.add('ok');
+        status.textContent = 'CARREGADO';
+        if (!pagamentos.length) throw new Error('A relação não contém pagamentos no período disponível para lançamento.');
+        abrirSelecaoRelacaoPagamentos(pagamentos);
+      } catch (erro) {
+        if (dadosPagamentoModal !== estado) return;
+        if (!status.classList.contains('ok')) status.textContent = 'FALHA NO CARREGAMENTO';
+        erroCampo.textContent = normalizarMensagemErro(erro, 'Não foi possível carregar a relação de pagamentos.');
+      } finally {
+        estado.carregandoRelacao = false;
+        if (dadosPagamentoModal === estado) botao.disabled = false;
+      }
+    }
+
+    function agruparValoresRelacaoPorData(pagamentos) {
+      const totais = new Map();
+      for (const pagamento of pagamentos) {
+        const data = pagamento.dataPagamento;
+        const valor = moedaParaNumero(pagamento.valorPago);
+        totais.set(data, roundMoneyValue((totais.get(data) || 0) + valor));
+      }
+      return totais;
+    }
+
+    function incluirPagamentosSelecionados() {
+      const selecionados = [...document.querySelectorAll('#listaRelacaoPagamentos input:checked')];
+      if (!selecionados.length) {
+        document.getElementById('erroLancamentoPagamento').textContent = 'Selecione pelo menos um pagamento.';
+        return;
+      }
+      const grupos = document.getElementById('gruposPagamento');
+      const primeiro = grupos.firstElementChild;
+      if (grupos.children.length === 1 && !primeiro.memoria &&
+          primeiro.querySelector('[data-data-pagamento]').value === dadosPagamentoModal.data &&
+          !primeiro.querySelector('[data-valor-pagamento]').value.trim()) primeiro.remove();
+      const totais = agruparValoresRelacaoPorData(selecionados.map(input => input.pagamento));
+      for (const [data, valor] of totais) {
+        const grupo = [...grupos.children].find(item => item.querySelector('[data-data-pagamento]').value === data)
+          || adicionarGrupoPagamento(false);
+        const entrada = grupo.querySelector('[data-data-pagamento]');
+        const quantia = grupo.querySelector('[data-valor-pagamento]');
+        entrada.value = data;
+        quantia.value = numeroParaMoeda(roundMoneyValue(moedaParaNumero(quantia.value) + valor));
+      }
+      const dataGrupo = item => item.querySelector('[data-data-pagamento]').value;
+      const ordenados = [...grupos.children].sort((a, b) => {
+        const dataA = dataGrupo(a), dataB = dataGrupo(b);
+        const validaA = Boolean(parseDataPtBr(dataA)), validaB = Boolean(parseDataPtBr(dataB));
+        return validaA && validaB ? compararDatasPtBr(dataA, dataB) : Number(validaB) - Number(validaA);
+      });
+      grupos.append(...ordenados);
+      atualizarNumeracaoDosPagamentos();
+      mostrarEtapaPagamento('diversos');
+      grupos.querySelector('[data-data-pagamento]')?.focus();
+    }
+
+    function atualizarNumeracaoDosPagamentos() {
+      const grupos = document.getElementById('gruposPagamento').children;
+      [...grupos].forEach((grupo, indice) => { grupo.querySelector('legend').textContent = `Pagamento ${indice + 1}`; });
+      document.getElementById('btnRemoverPagamento').disabled = grupos.length < 2;
+    }
+
+    function adicionarGrupoPagamento(focar = true) {
       const estado = dadosPagamentoModal;
       const lista = document.getElementById('gruposPagamento');
       const numero = lista.children.length + 1;
+      const grupoId = ++estado.sequenciaGrupos;
       const grupo = document.createElement('fieldset');
       grupo.className = 'grupo-pagamento';
       grupo.innerHTML = `<legend>Pagamento ${numero}</legend>
+        <div class="campos-principais-pagamento">
         <label class="rotulo-valor-pagamento">Data do pagamento
           <input class="campo-valor-pagamento campo-data" data-data-pagamento type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/AAAA">
         </label>
         <label class="rotulo-valor-pagamento">Valor do pagamento
           <input class="campo-valor-pagamento" data-valor-pagamento type="text" inputmode="numeric" placeholder="0,00">
         </label>
-        <div class="modos-grupo-pagamento">
-          <label><input type="radio" name="indicesPagamento${numero}" value="memoria"> Usar índices de nova memória</label>
-          <label><input type="radio" name="indicesPagamento${numero}" value="automatico" checked> Calcular índices automaticamente</label>
         </div>
-        <div class="btnbar"><button class="btn" type="button" data-anexar-pagamento disabled>Carregar memória de cálculo (PDF)</button>
+        <div class="modos-grupo-pagamento">
+          <label><input type="radio" name="indicesPagamento${grupoId}" value="automatico" checked> Calcular índices automaticamente</label>
+          <label><input type="radio" name="indicesPagamento${grupoId}" value="memoria"> Usar índices de nova memória de cálculo</label>
+        </div>
+        <div class="btnbar" data-painel-memoria-pagamento hidden><button class="btn" type="button" data-anexar-pagamento disabled>Carregar memória de cálculo (PDF)</button>
           <span class="upload-status" role="status"></span></div>
         <input type="file" accept=".pdf,application/pdf" hidden>
         <div class="taxas-pagamento" hidden></div>`;
@@ -6579,6 +6789,7 @@
         if (event.target.type !== 'radio') return;
         const usarMemoria = event.target.value === 'memoria';
         carregar.disabled = !usarMemoria;
+        grupo.querySelector('[data-painel-memoria-pagamento]').hidden = !usarMemoria;
         taxas.hidden = !usarMemoria || !grupo.memoria;
       });
       carregar.addEventListener('click', () => { arquivo.value = ''; arquivo.click(); });
@@ -6610,8 +6821,9 @@
           document.getElementById('erroLancamentoPagamento').textContent = normalizarMensagemErro(erro, 'Não foi possível ler a memória.');
         }
       });
-      document.getElementById('btnRemoverPagamento').disabled = numero === 1;
-      data.focus();
+      atualizarNumeracaoDosPagamentos();
+      if (focar) data.focus();
+      return grupo;
     }
 
     function validarDataDoPagamento(input, minima, exigirPosterior) {
@@ -6720,6 +6932,7 @@
       const modal = document.getElementById('modalLancamentoPagamento');
       let bloqueados = [];
       try {
+        if (estado.carregandoRelacao) throw new Error('Aguarde o carregamento da relação de pagamentos.');
         const pagamentos = coletarGruposPagamento(estado);
         const ultimo = pagamentos.at(-1).data;
         if (estado.etapa === 'diversos' && (pagamentos.length > 1 || ultimo !== estado.data)) {
@@ -9263,7 +9476,24 @@
         mostrarEtapaPagamento('diversos');
         if (!document.getElementById('gruposPagamento').children.length) adicionarGrupoPagamento();
       });
-      document.getElementById('btnAdicionarPagamento').addEventListener('click', adicionarGrupoPagamento);
+      document.getElementById('btnExibirRelacaoPagamentos').addEventListener('click', () => {
+        document.getElementById('painelRelacaoPagamentos').hidden = false;
+        document.getElementById('btnCarregarRelacaoPagamentos').focus();
+      });
+      const arquivoRelacao = document.getElementById('arquivoRelacaoPagamentos');
+      document.getElementById('btnCarregarRelacaoPagamentos').addEventListener('click', () => {
+        arquivoRelacao.value = '';
+        arquivoRelacao.click();
+      });
+      arquivoRelacao.addEventListener('change', () => carregarRelacaoPagamentosNaSimulacao(arquivoRelacao));
+      for (const [id, marcar] of [['btnMarcarTodosPagamentos',true], ['btnDesmarcarTodosPagamentos',false]]) {
+        document.getElementById(id).addEventListener('click', () => {
+          document.querySelectorAll('#listaRelacaoPagamentos input').forEach(input => { input.checked = marcar; });
+        });
+      }
+      document.getElementById('btnIncluirPagamentos').addEventListener('click', incluirPagamentosSelecionados);
+      document.getElementById('btnCancelarSelecaoPagamentos').addEventListener('click', fecharModalLancamentoPagamento);
+      document.getElementById('btnAdicionarPagamento').addEventListener('click', () => adicionarGrupoPagamento());
       document.getElementById('btnRemoverPagamento').addEventListener('click', () => {
         const lista = document.getElementById('gruposPagamento');
         if (lista.children.length > 1) lista.lastElementChild.remove();
