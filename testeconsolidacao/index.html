@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_107 -->
+  <!-- Versão: simulador_consolidacao_debito_v_110 -->
 
   <style>
     :root {
@@ -1868,7 +1868,7 @@
               <td class="rotulo">(+)SELIC</td>
               <td class="percentual">
                 <div class="controle-encargo" data-encargo="selic">
-                  <span class="texto-periodo">De:</span>
+                  <span id="rotuloInicioSelic" class="texto-periodo">De:</span>
                   <input id="dataInicioSelic" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
                   <span class="texto-periodo">até</span>
                   <input id="dataFimSelic" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
@@ -2051,7 +2051,7 @@
     let percentualMultaSicafiArmazenado = 0;
     let percentualSelicSicafiArmazenado = 0;
     let datasMultaSicafiArmazenadas = { inicio: '', fim: '' };
-    let datasSelicSicafiArmazenadas = { inicio: '', fim: '' };
+    let datasSelicSicafiArmazenadas = { inicio: '', fim: '', vencimento: '' };
     let assinaturaMemoriaCarregada = '';
     let assinaturaMemoriaCorrigida = '';
     let verificacaoStatusMemoriaPendente = false;
@@ -2622,7 +2622,7 @@
       percentualMultaSicafiArmazenado = 0;
       percentualSelicSicafiArmazenado = 0;
       datasMultaSicafiArmazenadas = { inicio: '', fim: '' };
-      datasSelicSicafiArmazenadas = { inicio: '', fim: '' };
+      datasSelicSicafiArmazenadas = { inicio: '', fim: '', vencimento: '' };
       modoSomatorioSapiensDivida = 'valor';
       modoCorrecaoMonetaria = 'percentual';
       atualizarCalculos();
@@ -2976,6 +2976,8 @@
         dataConsolidacao: extrairDataConsolidacao(linhas),
         dataInicioMulta: periodoMulta.inicio,
         dataFimMulta: periodoMulta.fim,
+        vencimentoTcfaSimples: tipoEsperado === 'TCFA_SIMPLES'
+          ? (modelo.fullText.match(/\bVencimento:\s*(\d{2}\/\d{2}\/\d{4})/i)?.[1] || '') : '',
         dataInicioSelic: periodoSelic.inicio,
         dataFimSelic: periodoSelic.fim,
         indicesCorrecao,
@@ -3046,7 +3048,9 @@
       percentualMultaSicafiArmazenado = Number(dados.percentualMulta || 0);
       percentualSelicSicafiArmazenado = Number(dados.percentualSelic || 0);
       datasMultaSicafiArmazenadas = { inicio: dados.dataInicioMulta || '', fim: dados.dataFimMulta || '' };
-      datasSelicSicafiArmazenadas = { inicio: dados.dataInicioSelic || '', fim: dados.dataFimSelic || '' };
+      datasSelicSicafiArmazenadas = {
+        inicio: dados.dataInicioSelic || '', fim: dados.dataFimSelic || '', vencimento: dados.vencimentoTcfaSimples || ''
+      };
       atualizarEstadoPercentuaisEncargos();
       setValor('valorSelic', dados.valorSelic || 0);
       setValor('totalParcial', dados.totalParcial || 0);
@@ -3287,7 +3291,7 @@
       try {
         await carregarBaseSelicRfb();
         (dadosTcfaAcumulado?.rows || []).forEach(row => {
-          row.selicPct = calcularTaxaSelicSicalcPorCompetencia(competenciaMesAnoDeData(row.vencimento), competenciaMesAnoDeData(fim));
+          row.selicPct = calcularSelicAutomaticaTcfaAcumulado(row.vencimento, fim);
           recalcularLinhaComposicao(row);
         });
         dadosTcfaAcumulado._preservarValoresCarregados = false;
@@ -3986,6 +3990,7 @@
       } else if (tipo === 'selic') {
         percentualSelicSicafiArmazenado = parseNumeroFlexivel(document.getElementById('percentualSelic')?.value || '0');
         datasSelicSicafiArmazenadas = {
+          ...datasSelicSicafiArmazenadas,
           inicio: document.getElementById('dataInicioSelic')?.value || '',
           fim: document.getElementById('dataFimSelic')?.value || ''
         };
@@ -4021,6 +4026,8 @@
         percentualMulta.readOnly = !modoMultaManual;
         percentualMulta.tabIndex = modoMultaManual ? 0 : -1;
       }
+      const rotuloSelic = document.getElementById('rotuloInicioSelic');
+      if (rotuloSelic) rotuloSelic.textContent = modoSelic === 'sicalc' && getTipoDebitoSelecionado() === 'TCFA_SIMPLES' ? 'Referência:' : 'De:';
       if (percentualSelic) {
         percentualSelic.readOnly = !modoSelicManual;
         percentualSelic.tabIndex = modoSelicManual ? 0 : -1;
@@ -4160,33 +4167,55 @@
       return Number(dadosSelicRfb[chave] || 0);
     }
 
-    function calcularTaxaSelicSicalcPorCompetencia(competenciaInicial, competenciaFinal) {
-      const [mesIni, anoIni] = String(competenciaInicial || '').split('/').map(Number);
-      const [mesFim, anoFim] = String(competenciaFinal || '').split('/').map(Number);
-      if (!mesIni || !anoIni || !mesFim || !anoFim) return 0;
-      if (anoFim < anoIni || (anoFim === anoIni && mesFim <= mesIni)) return 0;
+    function numeroCompetenciaSelic(competencia) {
+      const [mes, ano] = String(competencia || '').split('/').map(Number);
+      return ano && mes >= 1 && mes <= 12 ? ano * 12 + mes - 1 : NaN;
+    }
 
-      let somaTaxas = 0;
-      let anoAtual = anoIni;
-      let mesAtual = mesIni;
-
-      while (true) {
-        mesAtual++;
-        if (mesAtual > 12) {
-          mesAtual = 1;
-          anoAtual++;
-        }
-        if (anoAtual > anoFim || (anoAtual === anoFim && mesAtual >= mesFim)) break;
-        somaTaxas += obterTaxaSelicMes(anoAtual, mesAtual);
+    function somarSelicAtePagamento(primeiraCompetencia, competenciaPagamento) {
+      if (!Number.isFinite(primeiraCompetencia) || !Number.isFinite(competenciaPagamento) ||
+          primeiraCompetencia > competenciaPagamento) return 0;
+      let somaTaxas = 1; // No mês do pagamento incide 1%, sem somar a taxa mensal.
+      for (let competencia = primeiraCompetencia; competencia < competenciaPagamento; competencia++) {
+        somaTaxas += obterTaxaSelicMes(Math.floor(competencia / 12), competencia % 12 + 1);
       }
-
-      somaTaxas += 1.0;
       return roundMoneyValue(somaTaxas);
     }
 
-    async function calcularPercentualSelicSicalc(dataInicio, dataFim) {
+    const PRIMEIRA_COMPETENCIA_SELIC_TCFA = numeroCompetenciaSelic('12/2008');
+
+    function calcularSelicAutomaticaTcfaAcumulado(vencimento, dataPagamento) {
+      const competenciaVencimento = numeroCompetenciaSelic(competenciaMesAnoDeData(vencimento));
+      const competenciaPagamento = numeroCompetenciaSelic(competenciaMesAnoDeData(dataPagamento));
+      return somarSelicAtePagamento(primeiraCompetenciaSelic(competenciaVencimento, true), competenciaPagamento);
+    }
+
+    function primeiraCompetenciaSelic(competenciaVencimento, ehTcfa) {
+      const mesSeguinte = competenciaVencimento + 1;
+      return ehTcfa ? Math.max(mesSeguinte, PRIMEIRA_COMPETENCIA_SELIC_TCFA) : mesSeguinte;
+    }
+
+    function referenciaSelicTcfaDaMemoria(vencimento, inicioIncidencia) {
+      const inicio = parseDataPtBr(inicioIncidencia);
+      if (!inicio) return parseDataPtBr(vencimento) ? vencimento : '';
+      const mesInicio = numeroCompetenciaSelic(competenciaMesAnoDeData(inicioIncidencia));
+      const mesVencimento = numeroCompetenciaSelic(competenciaMesAnoDeData(vencimento));
+      if (parseDataPtBr(vencimento) && primeiraCompetenciaSelic(mesVencimento, true) === mesInicio) {
+        return vencimento;
+      }
+      // Converte o início da incidência em referência para a regra do mês seguinte.
+      inicio.setDate(0);
+      return `${String(inicio.getDate()).padStart(2, '0')}/${String(inicio.getMonth() + 1).padStart(2, '0')}/${inicio.getFullYear()}`;
+    }
+
+    async function calcularPercentualSelicSicalc(dataInicio, dataFim, tipoDebito) {
+      const competenciaInicial = numeroCompetenciaSelic(competenciaMesAnoDeData(dataInicio));
+      const competenciaFinal = numeroCompetenciaSelic(competenciaMesAnoDeData(dataFim));
+      const inicio = primeiraCompetenciaSelic(competenciaInicial, tipoDebito === 'TCFA_SIMPLES');
+      if (!Number.isFinite(inicio) || !Number.isFinite(competenciaFinal) ||
+          inicio > competenciaFinal || compararDatasPtBr(dataInicio, dataFim) === 1) return 0;
       await carregarBaseSelicRfb();
-      return calcularTaxaSelicSicalcPorCompetencia(competenciaMesAnoDeData(dataInicio), competenciaMesAnoDeData(dataFim));
+      return somarSelicAtePagamento(inicio, competenciaFinal);
     }
 
     async function aplicarModoMultaAutomatica(opcoes = {}) {
@@ -4222,7 +4251,7 @@
         return false;
       }
       try {
-        const percentual = await calcularPercentualSelicSicalc(inicio, fim);
+        const percentual = await calcularPercentualSelicSicalc(inicio, fim, getTipoDebitoSelecionado());
         setPercentual('percentualSelic', percentual);
         atualizarEstadoPercentuaisEncargos();
         atualizarCalculos();
@@ -4258,7 +4287,7 @@
         const fim = dataInputValidaOuVazia('dataFimSelic');
         if (inicio && fim) {
           try {
-            setPercentual('percentualSelic', await calcularPercentualSelicSicalc(inicio, fim));
+            setPercentual('percentualSelic', await calcularPercentualSelicSicalc(inicio, fim, getTipoDebitoSelecionado()));
           } catch (erro) {
             ok = false;
             selecionarModoEncargo('selic', 'sicafi');
@@ -4299,6 +4328,10 @@
     async function aoAlterarModoSelic(event) {
       const modo = event.target?.value || 'sicafi';
       if (modo === 'sicalc') {
+        const memoria = datasSelicSicafiArmazenadas;
+        if (getTipoDebitoSelecionado() === 'TCFA_SIMPLES' && valorCampo('dataInicioSelic') === memoria.inicio) {
+          setTextoCampo('dataInicioSelic', referenciaSelicTcfaDaMemoria(memoria.vencimento, memoria.inicio));
+        }
         await aplicarModoSelicSicalc({ mostrarSucesso: true, mostrarAvisoDatas: false, focarCampoFaltante: true });
       } else if (modo === 'manual') {
         atualizarEstadoPercentuaisEncargos();
@@ -5538,6 +5571,10 @@
 
       return {
         tipoDebito: tipo || 'AI',
+        ...(tipo === 'TCFA_SIMPLES' ? {
+          modoSelic: modoEncargoSelecionado('selic'),
+          vencimentoTcfaSimples: datasSelicSicafiArmazenadas.vencimento
+        } : {}),
         numeroDebito: valorCampo('numeroDebito'),
         dataConsolidacao: valorCampo('dataConsolidacao'),
         modoCorrecaoMonetariaAtualizacao: modoCorrecaoMonetaria,
@@ -5787,7 +5824,9 @@
       return {
         dataInicioMulta: inicio('dataInicioMulta'),
         dataFimMulta: fim('dataFimMulta'),
-        dataInicioSelic: inicio('dataInicioSelic'),
+        dataInicioSelic: dadosAtuais?.tipoDebito === 'TCFA_SIMPLES' && dadosAtuais.modoSelic === 'sicalc' && herda('dataInicioSelic')
+          ? camposAnteriores.referenciaSelicAutomatica || ''
+          : inicio('dataInicioSelic'),
         dataFimSelic: fim('dataFimSelic')
       };
     }
@@ -5822,6 +5861,7 @@
       destino.dataInicioMultaSicafi = origem.dataInicioMultaSicafi || destino.dataInicioMultaSicafi || '';
       destino.dataFimMultaSicafi = origem.dataFimMultaSicafi || destino.dataFimMultaSicafi || '';
       destino.dataInicioSelicSicafi = origem.dataInicioSelicSicafi || destino.dataInicioSelicSicafi || '';
+      destino.vencimentoTcfaSimples ||= origem.vencimentoTcfaSimples;
       destino.dataFimSelicSicafi = origem.dataFimSelicSicafi || destino.dataFimSelicSicafi || '';
       destino.dataInicioMultaAuto = origem.dataInicioMultaAuto || destino.dataInicioMultaAuto || '';
       destino.dataFimMultaAuto = origem.dataFimMultaAuto || destino.dataFimMultaAuto || '';
@@ -5861,7 +5901,7 @@
       const valorFim = modo === modoAuto ? (fimAuto || periodo.fim || dados.dataConsolidacao || '') : (periodo.fim || dados.dataConsolidacao || '');
       return `
                 <div class="controle-encargo controle-encargo-atualizacao" data-encargo="${tipo}" data-atualizacao="${indice}">
-                  <span class="texto-periodo">De:</span>
+                  <span class="texto-periodo">${tipo === 'selic' && modo === 'sicalc' && dados.tipoDebito === 'TCFA_SIMPLES' ? 'Referência:' : 'De:'}</span>
                   <input class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" value="${escapeHtml(valorInicio)}" ${datasReadOnly} data-data-encargo-atualizacao="1" data-atualizacao="${indice}" data-tipo="${tipo}" data-campo="inicio" />
                   <span class="texto-periodo">até</span>
                   <input class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" value="${escapeHtml(valorFim)}" ${datasReadOnly} data-data-encargo-atualizacao="1" data-atualizacao="${indice}" data-tipo="${tipo}" data-campo="fim" />
@@ -5899,7 +5939,11 @@
       preencherDataFinalAutomaticaEncargoAtualizacao(indice, tipo);
       const inicioEl = document.querySelector(`[data-data-encargo-atualizacao][data-atualizacao="${indice}"][data-tipo="${tipo}"][data-campo="inicio"]`);
       const fimEl = document.querySelector(`[data-data-encargo-atualizacao][data-atualizacao="${indice}"][data-tipo="${tipo}"][data-campo="fim"]`);
-      const inicio = inicioEl && ensureInputDate(inicioEl) ? inicioEl.value.trim() : '';
+      let inicio = inicioEl && ensureInputDate(inicioEl) ? inicioEl.value.trim() : '';
+      if (opcoes.aoSelecionarModo && tipo === 'selic' && dados.tipoDebito === 'TCFA_SIMPLES'
+          && modoEncargoAtualizacao(dados, 'selic') !== 'sicalc' && inicio === (dados.dataInicioSelicSicafi || '')) {
+        inicio = referenciaSelicTcfaDaMemoria(dados.vencimentoTcfaSimples, inicio);
+      }
       const fim = fimEl && ensureInputDate(fimEl) ? fimEl.value.trim() : '';
       const campos = dadosSimplesParaCampos(dados);
 
@@ -5940,7 +5984,7 @@
           });
           if (opcoes.mostrarSucesso) showToast('Cálculo automático da multa ativado com sucesso.', 'success');
         } else {
-          campos.percentualSelic = await calcularPercentualSelicSicalc(inicio, fim);
+          campos.percentualSelic = await calcularPercentualSelicSicalc(inicio, fim, dados.tipoDebito);
           substituirAtualizacaoSimplesRecalculada(indice, campos, {
             modoSelic: 'sicalc',
             percentualSelicSicafi: dados.percentualSelicSicafi,
@@ -6011,7 +6055,7 @@
         renderizarAtualizacoes();
         return;
       }
-      await aplicarModoAutomaticoEncargoAtualizacao(indice, tipo, { mostrarSucesso: true, mostrarAvisoDatas: false, focarCampoFaltante: true });
+      await aplicarModoAutomaticoEncargoAtualizacao(indice, tipo, { aoSelecionarModo: true, mostrarSucesso: true, mostrarAvisoDatas: false, focarCampoFaltante: true });
     }
 
     async function aoAlterarDataEncargoAtualizacao(event) {
@@ -6086,7 +6130,11 @@
     function dadosSimplesParaCampos(dados) {
       const pMulta = parsePeriodoPercentualPdf(obterLinhaPorDescricao(dados, '(+)Multa')?.percentual || '');
       const pSelic = parsePeriodoPercentualPdf(obterLinhaPorDescricao(dados, '(+)SELIC')?.percentual || '');
+      const referenciaSelicAutomatica = dados.tipoDebito === 'TCFA_SIMPLES' && dados.modoSelic === 'sicafi'
+        ? referenciaSelicTcfaDaMemoria(dados.vencimentoTcfaSimples, pSelic.inicio)
+        : pSelic.inicio;
       return {
+        referenciaSelicAutomatica,
         tipoDebito: dados.tipoDebito || getTipoDebitoSelecionado() || 'AI',
         numeroDebito: dados.numeroDebito || '',
         dataConsolidacao: dados.dataConsolidacao || '',
@@ -6359,10 +6407,13 @@
         excedenteAutorizado,
         fatorImputacao: consolidadoAnterior > 0 ? Math.min(1, valor / consolidadoAnterior) : 0,
         valorAmortizado: roundMoneyValue(amortizadoReal),
+        correcaoMonetaria: roundMoneyValue(reducaoRubricaPagamento(origem, dados, '(+)Correção Monetária')
+          - reducaoRubricaPagamento(origem, dados, '(-)Amortização da Correção Monetária')),
         multa: reducaoRubricaPagamento(origem, dados, '(+)Multa'),
         juros: roundMoneyValue(reducaoRubricaPagamento(origem, dados, '(+)Juros')
           + reducaoRubricaPagamento(origem, dados, '(+)Juros da Poupança')),
-        selic: reducaoRubricaPagamento(origem, dados, '(+)SELIC')
+        selic: reducaoRubricaPagamento(origem, dados, '(+)SELIC'),
+        encargos: reducaoRubricaPagamento(origem, dados, '(+)Encargos Legais')
       };
       dados.dataConsolidacao = data;
       dados.tituloSecao = `Consolidação ${String((dados._indicePG || 0) + 2).padStart(2, '0')}`;
@@ -6839,9 +6890,10 @@
     }
 
     const colunasResumoPagamentos = [
-      'Número do pagamento', 'Data do pagamento', 'Valor pago (R$)', 'Multa', 'Juros', 'Selic', 'Amortização'
+      'Número do pagamento', 'Data do pagamento', 'Valor pago (R$)', 'Multa', 'Juros', 'Selic', 'Encargos', 'Correção monetária', 'Amortização'
     ];
-    const camposMonetariosResumo = ['valor', 'multa', 'juros', 'selic', 'amortizacao'];
+    const camposMonetariosResumo = ['valor', 'multa', 'juros', 'selic', 'encargos', 'correcaoMonetaria', 'amortizacao'];
+    const notaRubricasNaoDiscriminadas = 'O traço indica valores não discriminados na memória. O total soma os valores informados.';
 
     function chaveNumeroPagamento(numero) {
       return String(numero).trim().replace(/^0+(?=\d)/, '');
@@ -6892,7 +6944,7 @@
     }
 
     function somarValoresPagamento(registros, campo = 'valor') {
-      return roundMoneyValue(registros.reduce((soma, item) => soma + item[campo], 0));
+      return roundMoneyValue(registros.reduce((soma, item) => soma + (item[campo] ?? 0), 0));
     }
 
     function validarValorImportado(valor, registros = []) {
@@ -6914,7 +6966,11 @@
         registros.push({numero: pagamento.numeroManual, data: pagamento.data, valor: valorManual});
       }
       // Distribui o resultado da imputação do dia por valor pago, preservando os centavos do total.
-      const rubricas = {multa: pagamento.multa, juros: pagamento.juros, selic: pagamento.selic, amortizacao: pagamento.valorAmortizado};
+      const rubricas = {
+        multa: pagamento.multa, juros: pagamento.juros, selic: pagamento.selic,
+        encargos: pagamento.encargos, correcaoMonetaria: pagamento.correcaoMonetaria,
+        amortizacao: roundMoneyValue(pagamento.valorAmortizado - pagamento.correcaoMonetaria)
+      };
       let acumulado = 0;
       return registros.map(item => {
         const antes = acumulado / pagamento.valor;
@@ -6937,7 +6993,16 @@
     }
 
     function valoresLinhaResumoPagamento(item) {
-      return [item.numero, item.data, ...camposMonetariosResumo.map(campo => numeroParaMoeda(item[campo]))];
+      const valores = camposMonetariosResumo.map(campo =>
+        item[campo] == null ? '-' : numeroParaMoeda(item[campo]));
+      return [item.numero, item.data, ...valores];
+    }
+
+    function valoresTotaisResumoPagamentos(registros) {
+      return camposMonetariosResumo.map(campo => {
+        if (registros.length && registros.every(item => item[campo] == null)) return '-';
+        return numeroParaMoeda(somarValoresPagamento(registros, campo));
+      });
     }
 
     function renderizarResumoPagamentos() {
@@ -6956,10 +7021,12 @@
           <thead><tr>${colunasResumoPagamentos.map(coluna => `<th scope="col">${coluna}</th>`).join('')}</tr></thead>
           <tbody>${registros.length ? registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
             .map(valor => `<td>${escapeHtml(valor)}</td>`).join('')}</tr>`).join('')
-            : '<tr><td colspan="7">Nenhum pagamento registrado.</td></tr>'}</tbody>
-          <tfoot><tr><th colspan="2" scope="row">Total</th>${camposMonetariosResumo.map(campo =>
-            `<td>${numeroParaMoeda(somarValoresPagamento(registros, campo))}</td>`).join('')}</tr></tfoot>
-        </table></div>` : ''}`;
+            : '<tr><td colspan="9">Nenhum pagamento registrado.</td></tr>'}</tbody>
+          <tfoot><tr><th colspan="2" scope="row">Total</th>${valoresTotaisResumoPagamentos(registros).map(valor =>
+            `<td>${valor}</td>`).join('')}</tr></tfoot>
+        </table>
+        ${registros.some(item => item.encargos == null || item.correcaoMonetaria == null) ? `<small>${notaRubricasNaoDiscriminadas}</small>` : ''}
+        </div>` : ''}`;
     }
 
     function incluirPagamentosSelecionados() {
@@ -7352,7 +7419,7 @@
         await carregarBaseSelicRfb();
         rows.forEach(row => {
           row.multaPct = calcularPercentualMultaAutomatica(row.vencimento, dataNova);
-          row.selicPct = calcularTaxaSelicSicalcPorCompetencia(competenciaMesAnoDeData(row.vencimento), competenciaMesAnoDeData(dataNova));
+          row.selicPct = calcularSelicAutomaticaTcfaAcumulado(row.vencimento, dataNova);
           recalcularLinhaComposicao(row);
         });
         const total = somarRowsComposicao(rows, false);
@@ -7402,10 +7469,12 @@
       campos.dataFimMulta = dataNova;
       campos.dataFimSelic = dataNova;
       if (!campos.dataInicioMulta) campos.dataInicioMulta = dataNova;
-      if (!campos.dataInicioSelic) campos.dataInicioSelic = dataNova;
+      if (tipo === 'TCFA_SIMPLES') campos.dataInicioSelic = campos.referenciaSelicAutomatica;
+      else if (!campos.dataInicioSelic) campos.dataInicioSelic = dataNova;
       campos.percentualMulta = calcularPercentualMultaAutomatica(campos.dataInicioMulta, dataNova);
-      campos.percentualSelic = await calcularPercentualSelicSicalc(campos.dataInicioSelic, dataNova);
+      campos.percentualSelic = await calcularPercentualSelicSicalc(campos.dataInicioSelic, dataNova, tipo);
       const nova = dadosPdfDeCamposSimples(campos);
+      if (tipo === 'TCFA_SIMPLES') nova.modoSelic = 'sicalc';
       // O início dos encargos na atualização automática é herdado, mesmo
       // quando a origem estava vazia e foi usada provisoriamente dataNova.
       nova._datasEncargoHerdadas = { dataInicioMulta: true, dataInicioSelic: true };
@@ -7537,6 +7606,7 @@
         campos.modoCorrecaoMonetaria = 'preservar';
       }
       const nova = dadosPdfDeCamposSimples(campos);
+      nova.vencimentoTcfaSimples = memoria.vencimentoTcfaSimples || anterior.vencimentoTcfaSimples;
       // Períodos ausentes no PDF são herdados; os expressos no próprio PDF
       // permanecem independentes, até que o usuário os altere.
       nova._datasEncargoHerdadas = {
@@ -8161,7 +8231,7 @@
           }
           await carregarBaseSelicRfb();
           rows.forEach(row => {
-            row.selicPct = calcularTaxaSelicSicalcPorCompetencia(competenciaMesAnoDeData(row.vencimento), competenciaMesAnoDeData(dataFinal));
+            row.selicPct = calcularSelicAutomaticaTcfaAcumulado(row.vencimento, dataFinal);
             recalcularLinhaComposicao(row);
           });
           dados.modoSelicAcumulado = 'automatico';
@@ -8422,8 +8492,7 @@
         if (modoSelic === 'automatico') await carregarBaseSelicRfb();
         novasTaxas.forEach(row => {
           if (modoMulta === 'automatico') row.multaPct = calcularPercentualMultaAutomatica(row.vencimento, data);
-          if (modoSelic === 'automatico') row.selicPct = calcularTaxaSelicSicalcPorCompetencia(
-            competenciaMesAnoDeData(row.vencimento), competenciaMesAnoDeData(data));
+          if (modoSelic === 'automatico') row.selicPct = calcularSelicAutomaticaTcfaAcumulado(row.vencimento, data);
         });
         const percentualDesconto = percentualNumeroLinha(dadosAtuais, 'Desconto');
         const percentualEncargos = percentualNumeroLinha(dadosAtuais, 'Encargos Legais');
@@ -8489,7 +8558,7 @@
         campos.percentualMulta = calcularPercentualMultaAutomatica(campos.dataInicioMulta, campos.dataFimMulta);
       }
       if (modoEncargoAtualizacao(dadosAtuais, 'selic') === 'sicalc') {
-        campos.percentualSelic = await calcularPercentualSelicSicalc(campos.dataInicioSelic, campos.dataFimSelic);
+        campos.percentualSelic = await calcularPercentualSelicSicalc(campos.dataInicioSelic, campos.dataFimSelic, dadosAtuais.tipoDebito);
       }
       campos.criteriosComplementares=taxas.criteriosComplementares || campos.criteriosComplementares;
       const novo = dadosPdfDeCamposSimples(campos);
@@ -8586,7 +8655,7 @@
         if (modoComposicaoAtualizacao(dados, 'selic') === 'automatico') {
           await carregarBaseSelicRfb();
           rowsBase.forEach(row => {
-            row.selicPct = calcularTaxaSelicSicalcPorCompetencia(competenciaMesAnoDeData(row.vencimento), competenciaMesAnoDeData(dataFinal));
+            row.selicPct = calcularSelicAutomaticaTcfaAcumulado(row.vencimento, dataFinal);
             delete row._precisaSelicAutomatica;
           });
         }
@@ -8640,7 +8709,7 @@
         campos.percentualMulta = camposAtuais.percentualMulta;
       }
       if (modoEncargoAtualizacao(dadosAtuais, 'selic') === 'sicalc') {
-        campos.percentualSelic = await calcularPercentualSelicSicalc(campos.dataInicioSelic, campos.dataFimSelic || campos.dataConsolidacao);
+        campos.percentualSelic = await calcularPercentualSelicSicalc(campos.dataInicioSelic, campos.dataFimSelic || campos.dataConsolidacao, dadosAtuais.tipoDebito);
       } else {
         campos.percentualSelic = camposAtuais.percentualSelic;
       }
@@ -9343,8 +9412,9 @@
       novaPagina();
 
       function desenharResumoPagamentosPdf(registros) {
-        const larguras = [110, 95, 70, 57, 57, 57, tabelaLargura - 446];
+        const larguras = [90, 86, 57, 36, 36, 36, 42, 75, tabelaLargura - 458];
         const alturaResumo = 16;
+        const incluirNota = registros.some(item => item.encargos == null || item.correcaoMonetaria == null);
 
         function desenharLinha(valores, cabecalho = false, total = false) {
           let x = x0;
@@ -9371,18 +9441,22 @@
           y -= alturaResumo;
         }
         for (const [indice, item] of registros.entries()) {
-          const linhasNecessarias = indice === registros.length - 1 ? 2 : 1;
+          const linhasNecessarias = indice === registros.length - 1 ? (incluirNota ? 3 : 2) : 1;
           if (y - alturaResumo * linhasNecessarias < margemInferior) {
             novaPagina();
             desenharCabecalho();
           }
           desenharLinha(valoresLinhaResumoPagamento(item));
         }
-        if (y - alturaResumo < margemInferior) {
+        if (y - alturaResumo * (incluirNota ? 2 : 1) < margemInferior) {
           novaPagina();
           desenharCabecalho();
         }
-        desenharLinha(['Total', '', ...camposMonetariosResumo.map(campo => numeroParaMoeda(somarValoresPagamento(registros, campo)))], false, true);
+        desenharLinha(['Total', '', ...valoresTotaisResumoPagamentos(registros)], false, true);
+        if (incluirNota) {
+          addText(notaRubricasNaoDiscriminadas, x0, y - 10, 8);
+          y -= alturaResumo;
+        }
         y -= 10;
       }
 
