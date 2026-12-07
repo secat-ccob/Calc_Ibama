@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_103 -->
+  <!-- Versão: simulador_consolidacao_debito_v_105 -->
 
   <style>
     :root {
@@ -1099,6 +1099,12 @@
     .caixa-lancamento-pagamento { max-height: calc(100dvh - 44px); overflow:auto; }
     .caixa-lancamento-pagamento.pagamento-amplo { width:min(780px, 95vw); }
     .escolha-pagamento, .opcoes-exibicao-pagamento { display:grid; gap:10px; }
+    .opcoes-exibicao-pagamento { overflow-x:auto; padding:2px; }
+    .opcoes-exibicao-pagamento label, .linha-data-exibicao {
+      display:flex; align-items:center; gap:8px; width:max-content; white-space:nowrap;
+    }
+    .opcoes-exibicao-pagamento label input[type="radio"] { margin:0; flex:none; }
+    .linha-data-exibicao #dataFinalPagamentos { flex:none; }
     .aviso-data-pagamentos { margin:0 0 12px; font-size:13px; color:#1f4e79; }
     .grupo-pagamento { margin:0 0 10px; padding:10px; border:1px solid #cedbd3; border-radius:5px; min-width:0; }
     .grupo-pagamento legend { font-weight:bold; font-size:13px; }
@@ -1648,10 +1654,19 @@
             </div>
           </div>
           <div data-etapa-pagamento="exibicao" class="opcoes-exibicao-pagamento" hidden>
-            <label id="opcaoPagamentoFinal"><input type="radio" name="exibicaoPagamentos" value="final"> Mostrar apenas a consolidação em</label>
-            <input class="campo-data" id="dataFinalPagamentos" type="text" inputmode="numeric" maxlength="10" aria-label="Data da consolidação final">
+            <div id="opcaoPagamentoFinal" class="linha-data-exibicao">
+              <label><input type="radio" name="exibicaoPagamentos" value="final"> Mostrar apenas a consolidação em</label>
+              <input class="campo-data" id="dataFinalPagamentos" type="text" inputmode="numeric" maxlength="10" aria-label="Data da consolidação final">
+            </div>
             <label><input type="radio" name="exibicaoPagamentos" value="apos"> <span>Mostrar consolidações após cada pagamento</span></label>
             <label><input type="radio" name="exibicaoPagamentos" value="ambas"> <span>Mostrar consolidações antes e após cada pagamento</span></label>
+          </div>
+          <div data-etapa-pagamento="excedente" hidden>
+            <p id="avisoPagamentoExcedente" role="alert"></p>
+            <div class="acoes-lancamento-pagamento">
+              <button type="button" class="btn" id="btnManterPagamentosAnteriores"></button>
+              <button type="button" class="btn btn-primary" id="btnAutorizarPagamentoExcedente">Lançar mesmo assim</button>
+            </div>
           </div>
           <div id="erroLancamentoPagamento" class="erro-lancamento-pagamento" role="alert" aria-live="polite"></div>
           <div class="acoes-lancamento-pagamento" id="rodapeLancamentoPagamento">
@@ -6259,15 +6274,20 @@
     function textoDataConsolidacaoComPagamento(dados) {
       const data = String(dados?.dataConsolidacao || '');
       if (!dados?.consolidacaoPG || !dados?.pagamento) return data;
-      return `${data}, após o ingresso no valor de R$ ${numeroParaMoeda(Number(dados.pagamento.valor || 0))}`;
+      const texto = `${data}, após o ingresso no valor de R$ ${numeroParaMoeda(Number(dados.pagamento.valor || 0))}`;
+      return dados.pagamento.valorExcedente > 0
+        ? `${texto} (excedente de R$ ${numeroParaMoeda(dados.pagamento.valorExcedente)})`
+        : texto;
     }
 
-    function registrarMetadadosPagamento(dados, data, valor, consolidadoAnterior, amortizadoReal) {
+    function registrarMetadadosPagamento(dados, data, valor, consolidadoAnterior, amortizadoReal, excedenteAutorizado) {
       dados.consolidacaoPG = true;
       dados.pagamento = {
         data, valor: roundMoneyValue(valor),
         consolidadoAnterior: roundMoneyValue(consolidadoAnterior),
-        fatorImputacao: consolidadoAnterior ? (valor / consolidadoAnterior) : 0,
+        valorExcedente: roundMoneyValue(Math.max(0, valor - Math.max(0, consolidadoAnterior))),
+        excedenteAutorizado,
+        fatorImputacao: consolidadoAnterior > 0 ? Math.min(1, valor / consolidadoAnterior) : 0,
         valorAmortizado: roundMoneyValue(amortizadoReal)
       };
       dados.dataConsolidacao = data;
@@ -6279,19 +6299,26 @@
       return dados;
     }
 
-    function criarConsolidacaoPagamento(valorPagamento, dataPagamento, indiceDestino = null, origem = obterConsolidacaoVigenteParaPagamento(indiceDestino)) {
+    function criarConsolidacaoPagamento(valorPagamento, dataPagamento, indiceDestino = null, origem = obterConsolidacaoVigenteParaPagamento(indiceDestino), excedenteAutorizado = false) {
       if (!origem) throw new Error('Não foi possível localizar a consolidação anterior.');
       if (origem.consolidacaoPG) throw new Error('Adicione uma atualização antes de lançar outro pagamento.');
       if (!parseDataPtBr(dataPagamento) || dataPagamento !== String(origem.dataConsolidacao || '')) {
         throw new Error('O pagamento deve utilizar a data da consolidação vigente.');
       }
-      const valor = roundMoneyValue(valorPagamento);
+      const informado = roundMoneyValue(valorPagamento);
       const consolidado = valorNumeroLinha(origem, '(=)Valor Consolidado');
-      if (!(consolidado > 0) || !(valor > 0) || valor > consolidado) {
-        throw new Error('Informe um pagamento maior que zero e não superior ao valor consolidado.');
+      if (!(informado > 0)) throw new Error('Informe um pagamento maior que zero.');
+      if (informado > consolidado && !excedenteAutorizado) {
+        throw new Error('O pagamento é superior ao valor consolidado e requer confirmação.');
+      }
+      const valor = Math.min(informado, Math.max(0, consolidado));
+      const indicePG = Number.isInteger(indiceDestino) ? indiceDestino : simulacoesAdicionais.length;
+      if (valor === 0) {
+        const saida = structuredClone(origem);
+        saida._indicePG = indicePG;
+        return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado, 0, excedenteAutorizado);
       }
       const fator = valor / consolidado;
-      const indicePG = Number.isInteger(indiceDestino) ? indiceDestino : simulacoesAdicionais.length;
 
       if (origem.tipoDebito === 'TCFA_ACUMULADO') {
         const rows = clonarRowsComposicao(origem.composicao || []);
@@ -6365,8 +6392,8 @@
         saida.modoSelicAcumulado = origem.modoSelicAcumulado || modoComposicaoAcumulado('selic');
         saida.modoSapiensAtualizacao = 'valor';
         saida._indicePG = indicePG;
-        return registrarMetadadosPagamento(saida, dataPagamento, valor, consolidado,
-          roundMoneyValue(valorNumeroLinha(origem, 'Saldo Atualizado') - total.saldoAtualizado));
+        return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado,
+          roundMoneyValue(valorNumeroLinha(origem, 'Saldo Atualizado') - total.saldoAtualizado), excedenteAutorizado);
       }
 
       const campos = calcularCamposSimples(dadosSimplesParaCampos(origem));
@@ -6397,7 +6424,7 @@
       if (!saida.modoMulta) saida.modoMulta = origem.modoMulta || modoEncargoSelecionado('multa');
       if (!saida.modoSelic) saida.modoSelic = origem.modoSelic || modoEncargoSelecionado('selic');
       saida._indicePG = indicePG;
-      return registrarMetadadosPagamento(saida, dataPagamento, valor, consolidado, amortizadoReal);
+      return registrarMetadadosPagamento(saida, dataPagamento, informado, consolidado, amortizadoReal, excedenteAutorizado);
     }
 
     function atualizarEstadoBotaoPagamento() {
@@ -6470,7 +6497,31 @@
       focoAnteriorPagamento = null;
     }
 
-    function confirmarLancamentoPagamento() {
+    async function confirmarPagamentoExcedente(pagamento, consolidado, numero) {
+      const estado = dadosPagamentoModal;
+      const etapa = estado.etapa;
+      const aviso = document.getElementById('avisoPagamentoExcedente');
+      const manter = document.getElementById('btnManterPagamentosAnteriores');
+      const autorizar = document.getElementById('btnAutorizarPagamentoExcedente');
+      const fechar = document.getElementById('btnFecharLancamentoPagamento');
+      const fecharJaDesativado = fechar.disabled;
+      fechar.disabled = true;
+      const identificacao = numero ? `Pagamento ${numero} (${pagamento.data})` : `Pagamento em ${pagamento.data}`;
+      aviso.textContent = `${identificacao}. O pagamento de R$ ${numeroParaMoeda(pagamento.valor)} é superior ao valor consolidado de R$ ${numeroParaMoeda(consolidado)} nessa data. Deseja lançá-lo mesmo assim?`;
+      manter.textContent = numero > 1 ? 'Gerar até o pagamento anterior' : 'Não lançar';
+      mostrarEtapaPagamento('excedente');
+      const autorizado = await new Promise(resolve => {
+        manter.onclick = () => resolve(false);
+        autorizar.onclick = () => resolve(true);
+      });
+      manter.onclick = null;
+      autorizar.onclick = null;
+      fechar.disabled = fecharJaDesativado;
+      mostrarEtapaPagamento(etapa);
+      return autorizado;
+    }
+
+    async function confirmarLancamentoPagamento() {
       if (!dadosPagamentoModal || dadosPagamentoModal.processando) return;
       if (['diversos','exibicao'].includes(dadosPagamentoModal.etapa)) return confirmarPagamentosEmDatasDiversas();
       if (dadosPagamentoModal.etapa !== 'unico') return;
@@ -6478,7 +6529,23 @@
       const erroCampo = document.getElementById('erroLancamentoPagamento');
       const valor = moedaParaNumero(campo.value);
       try {
-        const dados = criarConsolidacaoPagamento(valor, dadosPagamentoModal.data);
+        const estado = dadosPagamentoModal;
+        const origem = obterConsolidacaoVigenteParaPagamento();
+        const consolidado = valorNumeroLinha(origem, '(=)Valor Consolidado');
+        let autorizado = false;
+        if (origem && valor > 0 && valor > consolidado) {
+          estado.processando = true;
+          try {
+            autorizado = await confirmarPagamentoExcedente({valor, data: estado.data}, consolidado);
+          } finally {
+            estado.processando = false;
+          }
+          if (!autorizado) {
+            fecharModalLancamentoPagamento();
+            return;
+          }
+        }
+        const dados = criarConsolidacaoPagamento(valor, estado.data, null, origem, autorizado);
         simulacoesAdicionais.push(dados);
         fecharModalLancamentoPagamento();
         renderizarAtualizacoes();
@@ -6498,14 +6565,15 @@
         unico: `Lançamento de pagamento em ${estado.data}`,
         diversos: 'Lançamento de pagamento em datas diversas',
         exibicao: 'Exibição das consolidações',
-        selecaoRelacao: 'Selecionar pagamentos da relação'
+        selecaoRelacao: 'Selecionar pagamentos da relação',
+        excedente: 'Pagamento superior ao valor consolidado'
       };
       document.getElementById('tituloLancamentoPagamento').textContent = titulos[etapa];
       document.querySelectorAll('[data-etapa-pagamento]').forEach(painel => {
         painel.hidden = painel.dataset.etapaPagamento !== etapa;
       });
-      document.querySelector('.caixa-lancamento-pagamento').classList.toggle('pagamento-amplo', ['diversos','selecaoRelacao'].includes(etapa));
-      document.getElementById('rodapeLancamentoPagamento').hidden = etapa === 'selecaoRelacao';
+      document.querySelector('.caixa-lancamento-pagamento').classList.toggle('pagamento-amplo', ['diversos','selecaoRelacao','exibicao','excedente'].includes(etapa));
+      document.getElementById('rodapeLancamentoPagamento').hidden = ['selecaoRelacao','excedente'].includes(etapa);
       document.getElementById('btnConfirmarLancamentoPagamento').hidden = etapa === 'escolha';
       document.getElementById('acoesGruposPagamento').hidden = etapa !== 'diversos';
       document.getElementById('btnVoltarPagamento').hidden = !['unico','diversos','exibicao'].includes(etapa);
@@ -6896,10 +6964,11 @@
       }
     }
 
-    async function montarEtapasDosPagamentos(pagamentos, exibicao, dataFinal, anterior, indiceInicial) {
+    async function montarEtapasDosPagamentos(pagamentos, exibicao, dataFinal, anterior, indiceInicial, confirmarExcedente) {
       const etapas = [];
       for (const [i, pagamento] of pagamentos.entries()) {
         try {
+          const inicioPagamento = etapas.length;
           const mesmaData = pagamento.data === anterior.dataConsolidacao;
           if (!mesmaData || pagamento.memoria || !anterior.consolidacaoPG) {
             const espelho = mesmaData && !pagamento.memoria;
@@ -6910,7 +6979,14 @@
             etapas.push(antes);
             anterior = antes;
           }
-          const depois = criarConsolidacaoPagamento(pagamento.valor, pagamento.data, indiceInicial + etapas.length, anterior);
+          const consolidado = valorNumeroLinha(anterior, '(=)Valor Consolidado');
+          const excedente = pagamento.valor > consolidado;
+          if (excedente && !(await confirmarExcedente(pagamento, consolidado, i + 1))) {
+            etapas.length = inicioPagamento;
+            if (etapas.length) etapas.at(-1)._etapaPagamento.oculta = false;
+            return {etapas, interrompido: true};
+          }
+          const depois = criarConsolidacaoPagamento(pagamento.valor, pagamento.data, indiceInicial + etapas.length, anterior, excedente);
           depois._etapaPagamento = {oculta: exibicao === 'final' && (i !== pagamentos.length - 1 || dataFinal !== pagamento.data)};
           etapas.push(depois);
           anterior = depois;
@@ -6923,7 +6999,7 @@
         configurarAtualizacaoAutomaticaDoPagamento(final);
         etapas.push(final);
       }
-      return etapas;
+      return {etapas, interrompido: false};
     }
 
     async function confirmarPagamentosEmDatasDiversas() {
@@ -6939,7 +7015,6 @@
           const final = document.getElementById('dataFinalPagamentos');
           final.value = ultimo;
           document.getElementById('opcaoPagamentoFinal').hidden = pagamentos.length === 1;
-          document.getElementById('dataFinalPagamentos').hidden = pagamentos.length === 1;
           document.querySelector('[value="apos"][name="exibicaoPagamentos"]').nextElementSibling.textContent = pagamentos.length === 1 ? 'Mostrar consolidação após o pagamento' : 'Mostrar consolidações após cada pagamento';
           document.querySelector('[value="ambas"][name="exibicaoPagamentos"]').nextElementSibling.textContent = pagamentos.length === 1 ? 'Mostrar consolidação antes e após o pagamento' : 'Mostrar consolidações antes e após cada pagamento';
           document.querySelector(`[name="exibicaoPagamentos"][value="${pagamentos.length > 1 ? 'final' : 'apos'}"]`).checked = true;
@@ -6949,16 +7024,25 @@
         const exibicao = estado.etapa === 'exibicao' ? modal.querySelector('[name="exibicaoPagamentos"]:checked').value : 'apos';
         const fim = exibicao === 'final' ? validarDataDoPagamento(document.getElementById('dataFinalPagamentos'), ultimo, false) : ultimo;
         estado.processando = true;
-        bloqueados = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled)')];
+        bloqueados = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+          .filter(el => !el.closest('[data-etapa-pagamento="excedente"]'));
         bloqueados.forEach(el => { el.disabled = true; });
         erroCampo.textContent = 'Calculando os pagamentos…';
-        const etapas = await montarEtapasDosPagamentos(pagamentos, exibicao, fim, obterConsolidacaoVigenteParaPagamento(), simulacoesAdicionais.length);
+        const {etapas, interrompido} = await montarEtapasDosPagamentos(
+          pagamentos, exibicao, fim, obterConsolidacaoVigenteParaPagamento(), simulacoesAdicionais.length,
+          async (pagamento, consolidado, numero) => {
+            const autorizado = await confirmarPagamentoExcedente(pagamento, consolidado, numero);
+            erroCampo.textContent = 'Calculando os pagamentos…';
+            return autorizado;
+          }
+        );
         simulacoesAdicionais.push(...etapas);
         estado.processando = false;
         fecharModalLancamentoPagamento();
+        if (!etapas.length) return;
         renderizarAtualizacoes();
         rolarParaConsolidacaoCriada(simulacoesAdicionais.length - 1);
-        showToast('Pagamentos lançados com sucesso.', 'success');
+        showToast(interrompido ? 'Consolidações geradas até o pagamento anterior.' : 'Pagamentos lançados com sucesso.', 'success');
       } catch (erro) {
         erroCampo.textContent = normalizarMensagemErro(erro, 'Não foi possível lançar os pagamentos.');
       } finally {
@@ -8200,7 +8284,7 @@
         if (dadosAtuais._etapaPagamento && dadosAtuais.pagamento.data !== dataVigente) {
           throw new Error('A consolidação anterior deve manter a data programada para o pagamento.');
         }
-        const novo = criarConsolidacaoPagamento(Number(dadosAtuais.pagamento.valor || 0), dataVigente, indice);
+        const novo = criarConsolidacaoPagamento(Number(dadosAtuais.pagamento.valor || 0), dataVigente, indice, anterior, dadosAtuais.pagamento.excedenteAutorizado);
         return reaplicarEdicoesPagamento(novo, dadosAtuais);
       }
       if ((dadosAtuais.statusMemoria || 'vazio') !== 'vazio') {
@@ -8604,7 +8688,8 @@
           }
           try {
             await executarEdicaoEmConsolidacaoAnterior(indice, true, () => {
-              const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice);
+              const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice, undefined,
+                atual.pagamento.excedenteAutorizado && valor <= atual.pagamento.valor);
               const ajustado = reaplicarEdicoesPagamento(novo, atual);
               ajustado._etapaPagamento = atual._etapaPagamento;
               simulacoesAdicionais[indice] = ajustado;
