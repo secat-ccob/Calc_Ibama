@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_110 -->
+  <!-- Versão: simulador_consolidacao_debito_v_111 -->
 
   <style>
     :root {
@@ -1072,7 +1072,7 @@
     }
     .modal-lancamento-pagamento.ativo { display: flex; }
     .caixa-lancamento-pagamento {
-      width: min(450px, 95vw); position: relative;
+      width: min(780px, 95vw); position: relative;
       padding: 23px 24px 20px;
       background: white; border: 1px solid #c9d2d0; border-radius: 8px;
       box-shadow: 0 12px 32px rgba(0,0,0,.27); color: #1f2933;
@@ -1097,8 +1097,7 @@
 
     #modalLancamentoPagamento [hidden], .linha-tempo-pagamentos[hidden] { display:none !important; }
     .caixa-lancamento-pagamento { max-height: calc(100dvh - 44px); overflow:auto; }
-    .caixa-lancamento-pagamento.pagamento-amplo { width:min(780px, 95vw); }
-    .escolha-pagamento, .opcoes-exibicao-pagamento { display:grid; gap:10px; }
+    .opcoes-exibicao-pagamento { display:grid; gap:10px; }
     .opcoes-exibicao-pagamento { overflow-x:auto; padding:2px; }
     .opcoes-exibicao-pagamento label, .linha-data-exibicao {
       display:flex; align-items:center; gap:8px; width:max-content; white-space:nowrap;
@@ -1667,16 +1666,8 @@
       <div id="modalLancamentoPagamento" class="modal-lancamento-pagamento" aria-hidden="true">
         <div class="caixa-lancamento-pagamento" role="dialog" aria-modal="true" aria-labelledby="tituloLancamentoPagamento">
           <button type="button" id="btnFecharLancamentoPagamento" class="fechar-lancamento-pagamento" aria-label="Fechar janela">×</button>
-          <div id="tituloLancamentoPagamento" class="titulo-lancamento-pagamento">Lançamento de pagamento em 00/00/0000</div>
-          <div data-etapa-pagamento="escolha" class="escolha-pagamento">
-            <button type="button" class="btn btn-primary" id="btnPagamentoNaData"></button>
-            <button type="button" class="btn" id="btnPagamentoDatasDiversas">Simular entrada de pagamento em datas diversas</button>
-          </div>
-          <div data-etapa-pagamento="unico" hidden>
-          <label id="rotuloValorPagamento" class="rotulo-valor-pagamento" for="campoValorLancamentoPagamento">Valor do pagamento em 00/00/0000</label>
-          <input id="campoValorLancamentoPagamento" class="campo-valor-pagamento" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00" />
-          </div>
-          <div data-etapa-pagamento="diversos" hidden>
+          <div id="tituloLancamentoPagamento" class="titulo-lancamento-pagamento">Lançamento de pagamentos</div>
+          <div data-etapa-pagamento="lancamento">
             <p id="avisoDataPagamentos" class="aviso-data-pagamentos"></p>
             <div class="importar-relacao-pagamentos">
               <button type="button" class="btn" id="btnExibirRelacaoPagamentos">Inserir pagamentos a partir de uma relação de pagamentos (PDF)</button>
@@ -6579,16 +6570,10 @@
       dadosPagamentoModal = { data, tipo, sequenciaGrupos:0, elementosBloqueados: [] };
       focoAnteriorPagamento = document.activeElement;
       const modal = document.getElementById('modalLancamentoPagamento');
-      const valor = document.getElementById('campoValorLancamentoPagamento');
-      document.getElementById('tituloLancamentoPagamento').textContent = `Lançamento de pagamento em ${data}`;
-      document.getElementById('rotuloValorPagamento').textContent = `Valor do pagamento em ${data}`;
-      document.getElementById('erroLancamentoPagamento').textContent = '';
-      valor.value = '';
       modal.classList.add('ativo');
       modal.setAttribute('aria-hidden', 'false');
-      const mesmoDia = document.getElementById('btnPagamentoNaData');
-      mesmoDia.textContent = `Simular entrada de pagamento em ${data}`;
-      mesmoDia.disabled = Boolean(simulacoesAdicionais.at(-1)?.consolidacaoPG);
+      document.getElementById('avisoDataPagamentos').textContent =
+        `Apenas pagamentos a partir de ${data} (consolidação em tela) podem ser lançados.`;
       document.getElementById('gruposPagamento').replaceChildren();
       document.getElementById('listaRelacaoPagamentos').replaceChildren();
       document.getElementById('painelRelacaoPagamentos').hidden = true;
@@ -6603,13 +6588,14 @@
           dadosPagamentoModal.elementosBloqueados.push(irmao);
         }
       }
-      mostrarEtapaPagamento('escolha');
+      mostrarEtapaPagamento('lancamento');
+      adicionarGrupoPagamento();
     }
 
     function fecharModalLancamentoPagamento() {
       if (dadosPagamentoModal?.processando) return;
       if (dadosPagamentoModal?.etapa === 'selecaoRelacao') {
-        mostrarEtapaPagamento('diversos');
+        mostrarEtapaPagamento('lancamento');
         document.getElementById('btnCarregarRelacaoPagamentos').focus();
         return;
       }
@@ -6631,7 +6617,7 @@
       const fechar = document.getElementById('btnFecharLancamentoPagamento');
       const fecharJaDesativado = fechar.disabled;
       fechar.disabled = true;
-      const identificacao = numero ? `Pagamento ${numero} (${pagamento.data})` : `Pagamento em ${pagamento.data}`;
+      const identificacao = `Pagamento ${numero} (${pagamento.data})`;
       aviso.textContent = `${identificacao}. O pagamento de R$ ${numeroParaMoeda(pagamento.valor)} é superior ao valor consolidado de R$ ${numeroParaMoeda(consolidado)} nessa data. Deseja lançá-lo mesmo assim?`;
       manter.textContent = numero > 1 ? 'Gerar até o pagamento anterior' : 'Não lançar';
       mostrarEtapaPagamento('excedente');
@@ -6646,50 +6632,11 @@
       return autorizado;
     }
 
-    async function confirmarLancamentoPagamento() {
-      if (!dadosPagamentoModal || dadosPagamentoModal.processando) return;
-      if (['diversos','exibicao'].includes(dadosPagamentoModal.etapa)) return confirmarPagamentosEmDatasDiversas();
-      if (dadosPagamentoModal.etapa !== 'unico') return;
-      const campo = document.getElementById('campoValorLancamentoPagamento');
-      const erroCampo = document.getElementById('erroLancamentoPagamento');
-      const valor = moedaParaNumero(campo.value);
-      try {
-        const estado = dadosPagamentoModal;
-        const origem = obterConsolidacaoVigenteParaPagamento();
-        const consolidado = valorNumeroLinha(origem, '(=)Valor Consolidado');
-        let autorizado = false;
-        if (origem && valor > 0 && valor > consolidado) {
-          estado.processando = true;
-          try {
-            autorizado = await confirmarPagamentoExcedente({valor, data: estado.data}, consolidado);
-          } finally {
-            estado.processando = false;
-          }
-          if (!autorizado) {
-            fecharModalLancamentoPagamento();
-            return;
-          }
-        }
-        const dados = criarConsolidacaoPagamento(valor, estado.data, null, origem, autorizado);
-        identificarPagamentoManual(dados.pagamento);
-        simulacoesAdicionais.push(dados);
-        fecharModalLancamentoPagamento();
-        renderizarAtualizacoes();
-        rolarParaConsolidacaoCriada(simulacoesAdicionais.length - 1);
-        showToast('Pagamento lançado e nova consolidação criada com sucesso.', 'success');
-      } catch (erro) {
-        erroCampo.textContent = normalizarMensagemErro(erro, 'Não foi possível lançar o pagamento.');
-        campo.focus();
-      }
-    }
-
     function mostrarEtapaPagamento(etapa) {
       const estado = dadosPagamentoModal;
       estado.etapa = etapa;
       const titulos = {
-        escolha: 'Simular entrada de pagamento',
-        unico: `Lançamento de pagamento em ${estado.data}`,
-        diversos: 'Lançamento de pagamento em datas diversas',
+        lancamento: 'Lançamento de pagamentos',
         exibicao: 'Exibição das consolidações',
         selecaoRelacao: 'Selecionar pagamentos da relação',
         excedente: 'Pagamento superior ao valor consolidado'
@@ -6698,11 +6645,9 @@
       document.querySelectorAll('[data-etapa-pagamento]').forEach(painel => {
         painel.hidden = painel.dataset.etapaPagamento !== etapa;
       });
-      document.querySelector('.caixa-lancamento-pagamento').classList.toggle('pagamento-amplo', ['diversos','selecaoRelacao','exibicao','excedente'].includes(etapa));
       document.getElementById('rodapeLancamentoPagamento').hidden = ['selecaoRelacao','excedente'].includes(etapa);
-      document.getElementById('btnConfirmarLancamentoPagamento').hidden = etapa === 'escolha';
-      document.getElementById('acoesGruposPagamento').hidden = etapa !== 'diversos';
-      document.getElementById('btnVoltarPagamento').hidden = !['unico','diversos','exibicao'].includes(etapa);
+      document.getElementById('acoesGruposPagamento').hidden = etapa !== 'lancamento';
+      document.getElementById('btnVoltarPagamento').hidden = etapa !== 'exibicao';
       document.getElementById('erroLancamentoPagamento').textContent = '';
       const painel = document.querySelector(`[data-etapa-pagamento="${etapa}"]`);
       painel.querySelector('button:not(:disabled), input:not(:disabled)')?.focus();
@@ -6863,7 +6808,7 @@
       erroCampo.textContent = '';
       try {
         const modelo = await extrairModeloPDF(arquivo, () => {});
-        if (dadosPagamentoModal !== estado || estado.etapa !== 'diversos') return;
+        if (dadosPagamentoModal !== estado || estado.etapa !== 'lancamento') return;
         const linhas = modelo.linhas.map(linha => linha.items.map(item => item.str).join(' '));
         const debitoFiltro = extrairDebitoFiltroRelacaoPagamentos(linhas);
         const todos = linhas.map(linha => interpretarLinhaPagamento(linha, {debitoFiltro})).filter(Boolean);
@@ -7076,7 +7021,7 @@
       });
       grupos.append(...ordenados);
       atualizarNumeracaoDosPagamentos();
-      mostrarEtapaPagamento('diversos');
+      mostrarEtapaPagamento('lancamento');
       grupos.querySelector('[data-data-pagamento]')?.focus();
     }
 
@@ -7283,8 +7228,9 @@
       return {etapas, interrompido: false};
     }
 
-    async function confirmarPagamentosEmDatasDiversas() {
+    async function confirmarLancamentoPagamento() {
       const estado = dadosPagamentoModal;
+      if (!estado || estado.processando || !['lancamento','exibicao'].includes(estado.etapa)) return;
       const erroCampo = document.getElementById('erroLancamentoPagamento');
       const modal = document.getElementById('modalLancamentoPagamento');
       let bloqueados = [];
@@ -7292,7 +7238,7 @@
         if (estado.carregandoRelacao) throw new Error('Aguarde o carregamento da relação de pagamentos.');
         const pagamentos = coletarGruposPagamento(estado);
         const ultimo = pagamentos.at(-1).data;
-        if (estado.etapa === 'diversos' && (pagamentos.length > 1 || ultimo !== estado.data)) {
+        if (estado.etapa === 'lancamento' && (pagamentos.length > 1 || ultimo !== estado.data)) {
           const final = document.getElementById('dataFinalPagamentos');
           final.value = ultimo;
           document.getElementById('opcaoPagamentoFinal').hidden = pagamentos.length === 1;
@@ -9934,13 +9880,6 @@
         const btn = document.getElementById(id);
         if (btn) btn.addEventListener('click', abrirModalLancamentoPagamento);
       });
-      document.getElementById('btnPagamentoNaData').addEventListener('click', () => mostrarEtapaPagamento('unico'));
-      document.getElementById('btnPagamentoDatasDiversas').addEventListener('click', () => {
-        document.getElementById('avisoDataPagamentos').textContent =
-          `Apenas pagamentos a partir de ${dadosPagamentoModal.data} (consolidação em tela) podem ser lançados.`;
-        mostrarEtapaPagamento('diversos');
-        if (!document.getElementById('gruposPagamento').children.length) adicionarGrupoPagamento();
-      });
       document.getElementById('btnExibirRelacaoPagamentos').addEventListener('click', () => {
         document.getElementById('painelRelacaoPagamentos').hidden = false;
         document.getElementById('btnCarregarRelacaoPagamentos').focus();
@@ -9966,7 +9905,7 @@
         lista.lastElementChild.querySelector('[data-data-pagamento]').focus();
       });
       document.getElementById('btnVoltarPagamento').addEventListener('click', () =>
-        mostrarEtapaPagamento(dadosPagamentoModal.etapa === 'exibicao' ? 'diversos' : 'escolha'));
+        mostrarEtapaPagamento('lancamento'));
       const dataFinalPagamentos = document.getElementById('dataFinalPagamentos');
       prepararEdicaoParcialData(dataFinalPagamentos);
       dataFinalPagamentos.addEventListener('input', () => maskDateDdMmYyyyRealtime(dataFinalPagamentos));
@@ -9975,17 +9914,6 @@
       ['btnCancelarLancamentoPagamento', 'btnFecharLancamentoPagamento'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', fecharModalLancamentoPagamento);
       });
-      const valorPg = document.getElementById('campoValorLancamentoPagamento');
-      if (valorPg) {
-        valorPg.addEventListener('input', () => {
-          const digitos = valorPg.value.replace(/\D/g, '');
-          valorPg.value = digitos ? formatMoneyDigitsString(digitos) : '';
-          document.getElementById('erroLancamentoPagamento').textContent = '';
-        });
-        valorPg.addEventListener('keydown', ev => {
-          if (ev.key === 'Enter') { ev.preventDefault(); confirmarLancamentoPagamento(); }
-        });
-      }
       // Não permitir que a navegação pelo teclado saia da janela de lançamento.
       document.getElementById('modalLancamentoPagamento')?.addEventListener('keydown', ev => {
         if (ev.key === 'Escape') { ev.preventDefault(); fecharModalLancamentoPagamento(); return; }
