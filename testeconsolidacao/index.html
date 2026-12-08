@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_118 -->
+  <!-- Versão: simulador_consolidacao_debito_v_119 -->
 
   <style>
     :root {
@@ -1407,7 +1407,6 @@
     .tabela-composicao-acumulado col.col-comp-trimestre { width: 38px; }
     .tabela-composicao-acumulado col.col-comp-vencimento { width: 54px; }
     .tabela-composicao-acumulado col.col-comp-valor-original { width: 58px; }
-    .tabela-composicao-acumulado col.col-comp-saldo { width: 56px; }
     .tabela-composicao-acumulado col.col-comp-compensacao { width: 43px; }
     .tabela-composicao-acumulado col.col-comp-percentual { width: 43px; }
     .tabela-composicao-acumulado col.col-comp-valor { width: 56px; }
@@ -1451,6 +1450,11 @@
       font-weight: bold;
       text-align: center;
       padding: 1px 2px;
+    }
+
+    #modoCorrecaoAcumulado,
+    .select-modo-composicao[data-tipo="correcao"] {
+      max-width: 160px;
     }
 
     .campo-composicao-percentual[readonly] {
@@ -1997,7 +2001,6 @@
                 <col class="col-comp-trimestre">
                 <col class="col-comp-vencimento">
                 <col class="col-comp-valor-original">
-                <col class="col-comp-saldo">
                 <col class="col-comp-compensacao">
                 <col class="col-comp-compensacao">
                 <col class="col-comp-percentual">
@@ -2019,9 +2022,15 @@
                   <th rowspan="2">Trim.</th>
                   <th rowspan="2">Venc.</th>
                   <th rowspan="2">Valor<br>Original</th>
-                  <th rowspan="2">Saldo</th>
                   <th colspan="2">Compensação</th>
-                  <th colspan="3">Correção Monetária</th>
+                  <th colspan="2">
+                    <select id="modoCorrecaoAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da correção monetária no TCFA acumulado">
+                      <option value="sicafi">Correção Monetária (sicafi)</option>
+                      <option value="automatico">Correção Monetária (automático)</option>
+                      <option value="manual">Correção Monetária (manual)</option>
+                    </select>
+                  </th>
+                  <th rowspan="2">Saldo<br>Atualizado</th>
                   <th colspan="2">
                     <select id="modoMultaAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da multa no TCFA acumulado">
                       <option value="sicafi">Multa (sicafi)</option>
@@ -2043,9 +2052,8 @@
                 <tr class="linha-subgrupo-composicao">
                   <th>Regular</th>
                   <th>Manual</th>
-                  <th><span class="simbolo-percentual">%</span></th>
+                  <th>% IPCA</th>
                   <th>Valor<br>IPCA</th>
-                  <th>Saldo<br>Atualizado</th>
                   <th><span class="simbolo-percentual">%</span></th>
                   <th>Valor</th>
                   <th><span class="simbolo-percentual">%</span></th>
@@ -2115,6 +2123,7 @@
     let tipoDebitoAtual = '';
     let dadosTcfaAcumulado = null;
     let modoSomatorioSapiensDividaAcumulado = 'valor';
+    let modoCorrecaoAcumulado = 'sicafi';
     let modoMultaAcumulado = 'sicafi';
     let modoSelicAcumulado = 'sicafi';
     let statusMemoriaPDF = 'vazio';
@@ -2125,7 +2134,6 @@
     let promessaIpcaJudicial = null;
     let promessaPoupancaJudicial = null;
     let criteriosPrincipalSimples = null;
-    let criteriosPrincipalAcumulado = null;
     let percentualMultaSicafiArmazenado = 0;
     let percentualSelicSicafiArmazenado = 0;
     let datasMultaSicafiArmazenadas = { inicio: '', fim: '' };
@@ -2714,6 +2722,7 @@
     function limparTcfaAcumulado() {
       dadosTcfaAcumulado = null;
       modoSomatorioSapiensDividaAcumulado = 'valor';
+      selecionarModoComposicaoAcumulado('correcao', 'sicafi');
       selecionarModoComposicaoAcumulado('multa', 'sicafi');
       selecionarModoComposicaoAcumulado('selic', 'sicafi');
       const tbody = document.getElementById('tbodyComposicaoAcumulado');
@@ -3099,7 +3108,7 @@
     function aplicarDadosMemoriaSimples(dados) {
       rascunhosCriteriosInline.delete('principal-simples');
       criteriosPrincipalSimples = criteriosCorrecaoDaMemoria(dados);
-      atualizarPainelPrincipalCriterios('simples');
+      atualizarPainelPrincipalCriterios();
       document.getElementById('numeroDebito').value = onlyDigits(dados.numeroDebito || '');
       definirDataConsolidacao('principal', dados.dataConsolidacao || '');
       setTextoCampo('dataInicioMulta', dados.dataInicioMulta || '');
@@ -3243,6 +3252,9 @@
     }
 
     function normalizarPercentuaisManuaisComposicao(row) {
+      if (!Number.isFinite(row.correcaoPctSicafi)) {
+        row.correcaoPctSicafi = Number(row.correcaoPctSicafiJudicial ?? row.correcaoPct ?? 0);
+      }
       if (!row) return;
       if (typeof row.multaPctSicafi !== 'number' || !Number.isFinite(row.multaPctSicafi)) {
         row.multaPctSicafi = Number(row.multaPct || 0);
@@ -3287,17 +3299,18 @@
     }
 
     function modoComposicaoAcumulado(tipo) {
-      const id = tipo === 'multa' ? 'modoMultaAcumulado' : 'modoSelicAcumulado';
-      const fallback = tipo === 'multa' ? modoMultaAcumulado : modoSelicAcumulado;
+      const id = tipo === 'correcao' ? 'modoCorrecaoAcumulado' : (tipo === 'multa' ? 'modoMultaAcumulado' : 'modoSelicAcumulado');
+      const fallback = tipo === 'correcao' ? modoCorrecaoAcumulado : (tipo === 'multa' ? modoMultaAcumulado : modoSelicAcumulado);
       const valor = document.getElementById(id)?.value || fallback || 'sicafi';
       return ['sicafi', 'automatico', 'manual'].includes(valor) ? valor : 'sicafi';
     }
 
     function selecionarModoComposicaoAcumulado(tipo, modo) {
       const normalizado = ['sicafi', 'automatico', 'manual'].includes(modo) ? modo : 'sicafi';
+      if (tipo === 'correcao') modoCorrecaoAcumulado = normalizado;
       if (tipo === 'multa') modoMultaAcumulado = normalizado;
       if (tipo === 'selic') modoSelicAcumulado = normalizado;
-      const id = tipo === 'multa' ? 'modoMultaAcumulado' : 'modoSelicAcumulado';
+      const id = tipo === 'correcao' ? 'modoCorrecaoAcumulado' : (tipo === 'multa' ? 'modoMultaAcumulado' : 'modoSelicAcumulado');
       const select = document.getElementById(id);
       if (select) select.value = normalizado;
       atualizarEstadoPercentuaisComposicaoAcumulado();
@@ -3321,6 +3334,11 @@
     }
 
     function atualizarEstadoPercentuaisComposicaoAcumulado() {
+      const correcaoManual = modoComposicaoAcumulado('correcao') === 'manual';
+      document.querySelectorAll('.campo-composicao-percentual[data-campo="correcaoPct"]').forEach(input => {
+        input.readOnly = !correcaoManual;
+        input.tabIndex = correcaoManual ? 0 : -1;
+      });
       const multaManual = modoComposicaoAcumulado('multa') === 'manual';
       const selicManual = modoComposicaoAcumulado('selic') === 'manual';
       document.querySelectorAll('.campo-composicao-percentual[data-campo="multaPct"]').forEach(input => {
@@ -3349,6 +3367,51 @@
         return '';
       }
       return fim;
+    }
+
+    async function calcularTaxasCorrecaoAutomaticaAcumulado(rows, dataConsolidacao) {
+      if (!parseDataPtBr(dataConsolidacao) || !rows.every(row => parseDataPtBr(row.vencimento))) {
+        throw new Error('Preencha as datas para o cálculo da Correção Monetária.');
+      }
+      const fim = compararDatasPtBr(dataConsolidacao, '30/11/2008') < 0
+        ? dataConsolidacao : '30/11/2008';
+      const dataFim = parseDataPtBr(fim);
+      // Calcula todos os índices antes de alterar a composição.
+      return Promise.all(rows.map(async row => {
+        const vencimento = parseDataPtBr(row.vencimento);
+        if (vencimento >= dataFim) return 0;
+        return percentualIndicePeriodo(row.vencimento, fim, await carregarTabelaJudicial('ipca'), 'IPCA-E');
+      }));
+    }
+
+    async function aplicarModoCorrecaoNasLinhas(rows, modo, data) {
+      if (modo === 'manual') return;
+      const taxas = modo === 'automatico' ? await calcularTaxasCorrecaoAutomaticaAcumulado(rows, data) : null;
+      rows.forEach((row, idx) => {
+        normalizarPercentuaisManuaisComposicao(row);
+        row.correcaoPct = taxas ? taxas[idx] : row.correcaoPctSicafi;
+        recalcularLinhaComposicao(row);
+      });
+    }
+
+    async function aplicarModoCorrecaoPrincipal(modo) {
+      const estado = dadosTcfaAcumulado;
+      if (!estado) return false;
+      const rows = clonarRowsComposicao(estado.rows);
+      try {
+        await aplicarModoCorrecaoNasLinhas(rows, modo, dataFinalConsolidacaoAcumuladoValida());
+        if (dadosTcfaAcumulado !== estado) return false;
+        estado.rows = rows;
+        estado._preservarValoresCarregados = false;
+        selecionarModoComposicaoAcumulado('correcao', modo);
+        renderizarTcfaAcumulado();
+        marcarMemoriaPDFAlterada();
+        return true;
+      } catch (erro) {
+        selecionarModoComposicaoAcumulado('correcao', modoCorrecaoAcumulado);
+        showToast(normalizarMensagemErro(erro, 'Não foi possível calcular a Correção Monetária.'), 'error');
+        return false;
+      }
     }
 
     async function aplicarModoMultaAcumuladoAutomatico(opcoes = {}) {
@@ -3398,6 +3461,9 @@
 
     async function atualizarPercentuaisAutomaticosAcumuladoSeNecessario(opcoes = {}) {
       let ok = true;
+      if (modoComposicaoAcumulado('correcao') === 'automatico') {
+        ok = await aplicarModoCorrecaoPrincipal('automatico');
+      }
       if (modoComposicaoAcumulado('multa') === 'automatico') {
         ok = (await aplicarModoMultaAcumuladoAutomatico({ mostrarSucesso: false })) && ok;
       }
@@ -3462,7 +3528,7 @@
       dadosTcfaAcumulado.modoDataConsolidacao = modoDataConsolidacaoSelecionado('acumulado');
       dadosTcfaAcumulado.dataConsolidacao = valorCampo('dataConsolidacaoAcumulado');
       atualizarTituloComposicaoAcumulado();
-      if (modoComposicaoAcumulado('multa') === 'automatico' || modoComposicaoAcumulado('selic') === 'automatico') {
+      if (['correcao', 'multa', 'selic'].some(tipo => modoComposicaoAcumulado(tipo) === 'automatico')) {
         await atualizarPercentuaisAutomaticosAcumuladoSeNecessario({ mostrarAviso: true });
       }
       marcarMemoriaPDFAlterada();
@@ -3501,7 +3567,7 @@
           selecionarModoComposicaoAcumulado('multa', 'automatico');
           selecionarModoComposicaoAcumulado('selic', 'automatico');
           const atualizado = await atualizarPercentuaisAutomaticosAcumuladoSeNecessario({ mostrarAviso: false });
-          if (!atualizado) throw new Error('Não foi possível recalcular automaticamente a Multa e a SELIC para a nova data.');
+          if (!atualizado) throw new Error('Não foi possível recalcular os índices automáticos para a nova data.');
           renderizarTcfaAcumulado();
         } catch (erro) {
           dadosTcfaAcumulado = copiaAnterior;
@@ -3528,8 +3594,7 @@
     function aplicarEncargosNaComposicao(rows, percentual) {
       for (const row of rows) {
         row.encargosPct = percentual;
-        const parcial = roundMoneyValue(row.saldoAtualizado + row.multaValor + row.jurosValor +
-          Number(row.valorPoupanca || 0) + row.selicValor);
+        const parcial = roundMoneyValue(row.saldoAtualizado + row.multaValor + row.jurosValor + row.selicValor);
         row.encargosValor = roundMoneyValue(parcial * percentual / 100);
         row.valorConsolidado = roundMoneyValue(parcial + row.encargosValor);
       }
@@ -3574,12 +3639,6 @@
         estado.totaisComposicao.encargosValor = total.encargosValor;
         estado.totaisComposicao.valorConsolidado = total.valorConsolidado;
       }
-      const original = estado._copiaOriginalJudicial;
-      if (original) {
-        const totalOriginal = aplicarEncargosNaComposicao(original.rows, percentual);
-        original.total.encargosValor = totalOriginal.encargosValor;
-        original.total.valorConsolidado = totalOriginal.valorConsolidado;
-      }
       estado.valorEncargos = total.encargosValor;
       estado.valorConsolidado = roundMoneyValue(estado.totalParcial + total.encargosValor);
       renderizarTcfaAcumulado();
@@ -3589,15 +3648,12 @@
 
     function recalcularLinhaComposicao(row) {
       const baseSaldo = saldoBaseComposicao(row);
-      row.correcaoValor = row.taxasIndicesCorrecao
-        ? valoresIndicesSobreBase(baseSaldo, row.taxasIndicesCorrecao).total
-        : roundMoneyValue(baseSaldo * (row.correcaoPct || 0) / 100);
+      row.correcaoValor = roundMoneyValue(baseSaldo * (row.correcaoPct || 0) / 100);
       row.saldoAtualizado = roundMoneyValue(baseSaldo + row.correcaoValor);
       row.multaValor = roundMoneyValue(row.saldoAtualizado * (row.multaPct || 0) / 100);
       row.jurosValor = roundMoneyValue(row.saldoAtualizado * (row.jurosPct || 0) / 100);
-      row.valorPoupanca = row.poupancaPct ? roundMoneyValue(row.saldoAtualizado * Number(row.poupancaPct) / 100) : 0;
       row.selicValor = roundMoneyValue(row.saldoAtualizado * (row.selicPct || 0) / 100);
-      const totalParcialLinha = roundMoneyValue(row.saldoAtualizado + row.multaValor + row.jurosValor + row.valorPoupanca + row.selicValor);
+      const totalParcialLinha = roundMoneyValue(row.saldoAtualizado + row.multaValor + row.jurosValor + row.selicValor);
       row.encargosValor = roundMoneyValue(totalParcialLinha * (row.encargosPct || 0) / 100);
       row.valorConsolidado = roundMoneyValue(totalParcialLinha + row.encargosValor);
     }
@@ -3606,7 +3662,7 @@
       const total = {
         valorOriginal: 0, saldo: 0, compensacaoRegular: 0, compensacaoManual: 0,
         correcaoValor: 0, saldoAtualizado: 0, multaValor: 0, jurosValor: 0,
-        selicValor: 0, valorPoupanca: 0, encargosValor: 0, valorConsolidado: 0
+        selicValor: 0, encargosValor: 0, valorConsolidado: 0
       };
       (dadosTcfaAcumulado?.rows || []).forEach(row => {
         if (opcoes.recalcular) recalcularLinhaComposicao(row);
@@ -3641,6 +3697,7 @@
       if (!dadosTcfaAcumulado) return;
       atualizarTituloComposicaoAcumulado();
       normalizarTodasLinhasComposicaoManual();
+      selecionarModoComposicaoAcumulado('correcao', modoCorrecaoAcumulado);
       selecionarModoComposicaoAcumulado('multa', modoMultaAcumulado);
       selecionarModoComposicaoAcumulado('selic', modoSelicAcumulado);
       const tbody = document.getElementById('tbodyComposicaoAcumulado');
@@ -3656,10 +3713,9 @@
           <td>${row.trimestreAno}</td>
           <td>${row.vencimento}</td>
           <td>${numeroParaMoeda(row.valorOriginal)}</td>
-          <td>${numeroParaMoeda(row.saldo)}</td>
           <td>${numeroParaMoeda(row.compensacaoRegular)}</td>
           <td>${numeroParaMoeda(row.compensacaoManual)}</td>
-          <td class="celula-editavel-composicao"><input class="campo-composicao-percentual" data-idx="${idx}" data-campo="correcaoPct" value="${formatarPctNumero(row.correcaoPct)}" ${criteriosPrincipalAcumulado?.ipca?.modo !== 'sicafi' ? 'readonly tabindex="-1"' : ''}></td>
+          <td class="celula-editavel-composicao"><input class="campo-composicao-percentual" data-idx="${idx}" data-campo="correcaoPct" aria-label="Percentual de IPCA" value="${formatarPctNumero(row.correcaoPct)}" ${modoCorrecaoAcumulado !== 'manual' ? 'readonly tabindex="-1"' : ''}></td>
           <td>${numeroParaMoeda(row.correcaoValor)}</td>
           <td>${numeroParaMoeda(row.saldoAtualizado)}</td>
           <td class="celula-editavel-composicao"><input class="campo-composicao-percentual" data-idx="${idx}" data-campo="multaPct" value="${formatarPctNumero(row.multaPct)}" ${modoMultaAcumulado !== 'manual' ? 'readonly tabindex="-1"' : ''}></td>
@@ -3679,7 +3735,6 @@
       trTotal.innerHTML = `
         <td>TOTAIS</td><td></td><td></td>
         <td>${numeroParaMoeda(total.valorOriginal)}</td>
-        <td>${numeroParaMoeda(total.saldo)}</td>
         <td>${numeroParaMoeda(total.compensacaoRegular)}</td>
         <td>${numeroParaMoeda(total.compensacaoManual)}</td>
         <td></td>
@@ -3703,7 +3758,6 @@
       atualizarEstadoPercentuaisComposicaoAcumulado();
       atualizarIndicadorModoAutomaticoPrincipal();
       if (!dadosTcfaAcumulado._preservarValoresCarregados) atualizarConsolidacaoAcumulado();
-      atualizarPainelPrincipalCriterios('acumulado');
       atualizarEstadoBotaoPagamento();
     }
 
@@ -3723,7 +3777,6 @@
         <tr class="linha-destaque"><td class="rotulo">(=)Saldo Atualizado</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumSaldoAtualizado" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.saldoAtualizado || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(+)Multa</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorMulta" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorMulta || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(+)Juros</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorJuros" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorJuros || 0)}" readonly tabindex="-1"></td></tr>
-        <tr class="linha-comum"><td class="rotulo">(+)Juros da Poupança</td><td class="percentual percentual-texto">${numeroPercentualJudicial4(criterioLinhaValor(criteriosPrincipalAcumulado))}</td><td class="valor valor-nao-editavel"><input id="acumValorJurosPoupanca" class="campo-tabela" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorPoupanca || 0)}" readonly></td></tr>
         <tr class="linha-comum"><td class="rotulo">(+)SELIC</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorSelic" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorSelic || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-destaque"><td class="rotulo">(=)Total Parcial</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumTotalParcial" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.totalParcial || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(+)Encargos Legais</td><td class="percentual"><input id="acumPercentualEncargos" class="campo-tabela campo-percentual-acum" type="text" inputmode="decimal" value="${formatarPctNumero(dadosTcfaAcumulado?.percentualEncargos || 0)}"></td><td class="valor valor-nao-editavel"><input id="acumValorEncargos" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorEncargos || 0)}" readonly tabindex="-1"></td></tr>
@@ -3745,7 +3798,8 @@
           if (dadosTcfaAcumulado?.rows?.[idx] && campo) {
             const valorInformado = parseNumeroFlexivel(input.value);
             const valorAnterior = Number(dadosTcfaAcumulado.rows[idx][campo] || 0);
-            if (valorInformado === valorAnterior) return; // foco/saída sem edição não altera a memória
+            const valorExibido = campo === 'correcaoPct' ? parseNumeroFlexivel(formatarPctNumero(valorAnterior)) : valorAnterior;
+            if (valorInformado === valorExibido) return; // foco/saída sem edição não altera a memória
             if (!await solicitarAlteracaoDeDadosAnteriores(-1)) {
               renderizarTcfaAcumulado();
               return;
@@ -3855,8 +3909,7 @@
       const multa = total.multaValor;
       const juros = total.jurosValor;
       const selic = total.selicValor;
-      const jurosPoupanca = Number(total.valorPoupanca || 0);
-      const totalParcial = roundMoneyValue(saldoAtualizado + multa + juros + jurosPoupanca + selic);
+      const totalParcial = roundMoneyValue(saldoAtualizado + multa + juros + selic);
       const encargos = total.encargosValor;
       const valorConsolidado = roundMoneyValue(totalParcial + encargos);
 
@@ -3871,12 +3924,9 @@
         setPercentual('acumPercentualSapiens', saldoParcial !== 0 ? (sapiens / saldoParcial) * 100 : 0);
       }
       setValor('acumCorrecaoMonetaria', correcao);
-      atualizarValoresIndicesCorrecao(document.getElementById('acumCorrecaoMonetaria')?.closest('table'), criteriosPrincipalAcumulado, saldoParcial, dadosTcfaAcumulado.rows);
       setValor('acumSaldoAtualizado', saldoAtualizado);
       setValor('acumValorMulta', multa);
       setValor('acumValorJuros', juros);
-      dadosTcfaAcumulado.valorPoupanca = jurosPoupanca;
-      setValor('acumValorJurosPoupanca', jurosPoupanca);
       setValor('acumValorSelic', selic);
       dadosTcfaAcumulado.totalParcial = totalParcial;
       dadosTcfaAcumulado.valorEncargos = encargos;
@@ -3995,9 +4045,7 @@
             if (decisao.remover) removerConsolidacoesPosteriores(-1);
           }
           dadosTcfaAcumulado = dadosLidos;
-          rascunhosCriteriosInline.delete('principal-acumulado');
-          criteriosPrincipalAcumulado = novosCriteriosComplementares();
-          atualizarPainelPrincipalCriterios('acumulado');
+          selecionarModoComposicaoAcumulado('correcao', 'sicafi');
           selecionarModoComposicaoAcumulado('multa', 'sicafi');
           selecionarModoComposicaoAcumulado('selic', 'sicafi');
           normalizarTodasLinhasComposicaoManual();
@@ -4831,7 +4879,6 @@
     }
     function criterioPorBloco(bloco) {
       if (bloco === 'principal-simples') return criteriosPrincipalSimples ||= novosCriteriosComplementares();
-      if (bloco === 'principal-acumulado') return criteriosPrincipalAcumulado ||= novosCriteriosComplementares();
       const indice = Number(bloco);
       return simulacoesAdicionais[indice] ? (simulacoesAdicionais[indice].criteriosComplementares ||= novosCriteriosComplementares()) : null;
     }
@@ -4955,14 +5002,6 @@
         el.textContent = numeroParaMoeda(valores[el.dataset.valorIndiceCorrecao]);
       }
     }
-    function aplicarTaxasCorrecaoNaLinha(row, criterios) {
-      if (usaIndicesDeCorrecao(criterios)) {
-        row.taxasIndicesCorrecao = taxasIndicesCorrecao(criterios);
-      } else {
-        delete row.taxasIndicesCorrecao;
-      }
-      row.correcaoPct = percentualCorrecaoComplementar(criterios, row.correcaoPctSicafiJudicial);
-    }
     function numeroPercentualJudicial4(p) {
       return Number(p||0).toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:4})+'%';
     }
@@ -5009,7 +5048,8 @@
     }
 
     function renderizarIndicesEmTabela(tabela, bloco) {
-      if (!tabela || !tabela.tBodies?.length) return;
+      if (!tabela || !tabela.tBodies?.length ||
+          simulacoesAdicionais[Number(bloco)]?.tipoDebito === 'TCFA_ACUMULADO') return;
       const config = rascunhosCriteriosInline.get(bloco) || criterioPorBloco(bloco);
       if (!config) return;
       const c = criteriosComplementaresNormalizados(config);
@@ -5102,11 +5142,10 @@
         valor.textContent = sicafi && dados.memoria ? numeroParaMoeda(dados.memoria.valor) : '–';
       }
       const aplicado = criterioPorBloco(bloco);
-      const estadoAcumulado = bloco === 'principal-acumulado' ? dadosTcfaAcumulado : simulacoesAdicionais[Number(bloco)];
-      const linhaValor = rotulo => estadoAcumulado?.linhas?.find(item => normal(item.descricao) === normal(rotulo))?.valor;
+      const estado = simulacoesAdicionais[Number(bloco)];
       if (!sicafi) atualizarValoresIndicesCorrecao(tabela, aplicado,
-        moedaParaNumero(bloco === 'principal-simples' ? valorCampo('saldoParcial') : linhaValor('(=)Saldo Parcial') || '0,00'),
-        estadoAcumulado?.rows || estadoAcumulado?.composicao);
+        bloco === 'principal-simples' ? moedaParaNumero(valorCampo('saldoParcial'))
+          : valorNumeroLinha(estado, '(=)Saldo Parcial'));
 
       if (!poupanca) {
         poupanca = document.createElement('tr');
@@ -5146,14 +5185,10 @@
         el.title = tipo === 'sicafi' ? '' : 'Critério selecionado na própria linha da Correção Monetária.';
       }
     }
-    function atualizarPainelPrincipalCriterios(tipo) {
-      const acumulado = tipo === 'acumulado';
-      const tabela = acumulado
-        ? document.querySelector('#areaTcfaAcumulado table.tabela-consolidacao')
-        : document.querySelector('#areaTabelaSimples table.tabela-consolidacao');
-      if (tabela) preservarFocoDosCriterios(() =>
-        renderizarIndicesEmTabela(tabela, acumulado ? 'principal-acumulado' : 'principal-simples'));
-      if (!acumulado) atualizarBloqueiosCorrecaoPrincipal();
+    function atualizarPainelPrincipalCriterios() {
+      const tabela = document.querySelector('#areaTabelaSimples table.tabela-consolidacao');
+      if (tabela) preservarFocoDosCriterios(() => renderizarIndicesEmTabela(tabela, 'principal-simples'));
+      atualizarBloqueiosCorrecaoPrincipal();
     }
     async function resolverIndicesCriterios(c) {
       const poupanca = c.poupanca;
@@ -5215,34 +5250,6 @@
       }
       if(c.selic.metodo==='exclusiva') c.selic._exclusivaJaUsada=true;
     }
-    function aplicarCriteriosAcumuladoPrincipal() {
-      if(!dadosTcfaAcumulado)return;
-      const c=criteriosPrincipalAcumulado;
-      if(!c)return;
-      const rows=dadosTcfaAcumulado.rows||[];
-      const ativo=c.ipca.modo!=='sicafi'||c.poupanca.ativa||c.selic.metodo!=='usual';
-      if(!ativo && dadosTcfaAcumulado._copiaOriginalJudicial){
-        dadosTcfaAcumulado.rows=clonarRowsComposicao(dadosTcfaAcumulado._copiaOriginalJudicial.rows);
-        dadosTcfaAcumulado.totaisComposicao={...dadosTcfaAcumulado._copiaOriginalJudicial.total};
-        dadosTcfaAcumulado._preservarValoresCarregados=dadosTcfaAcumulado._copiaOriginalJudicial.preservar;
-        return;
-      }
-      if(!ativo)return;
-      if(!dadosTcfaAcumulado._copiaOriginalJudicial) dadosTcfaAcumulado._copiaOriginalJudicial={
-        rows:clonarRowsComposicao(rows),total:obterTotalComposicaoAtual(),preservar:!!dadosTcfaAcumulado._preservarValoresCarregados
-      };
-      dadosTcfaAcumulado._preservarValoresCarregados=false;
-      rows.forEach(row=>{
-        if(row.correcaoPctSicafiJudicial===undefined)row.correcaoPctSicafiJudicial=Number(row.correcaoPct||0);
-        aplicarTaxasCorrecaoNaLinha(row, c);
-        if(row.selicPctAnteriorJudicial===undefined)row.selicPctAnteriorJudicial=Number(row.selicPct||0);
-        if(c.selic.metodo==='exclusiva')row.selicPct=Number(c.selic.exclusiva||0);
-        else row.selicPct=row.selicPctAnteriorJudicial;
-        row.poupancaPct=c.poupanca.ativa ? Number(c.poupanca.modo==='manual'?c.poupanca.manual:c.poupanca.automatico||0) : 0;
-        recalcularLinhaComposicao(row);
-      });
-      dadosTcfaAcumulado.totaisComposicao=somarRowsComposicao(rows,false);
-    }
     function criterioLinhaValor(c) {return Number(c?.poupanca?.modo==='manual'?c?.poupanca?.manual:c?.poupanca?.automatico)||0;}
     async function alterarCriteriosComplementares(event) {
       const el=event.target, bloco=el?.dataset?.criterio, campo=el?.dataset?.criterioCampo;
@@ -5257,8 +5264,7 @@
       }
       mudarCriterio(novo,campo,val);
       const atualizarControles = () => {
-        if(bloco==='principal-simples') atualizarPainelPrincipalCriterios('simples');
-        else if(bloco==='principal-acumulado') atualizarPainelPrincipalCriterios('acumulado');
+        if(bloco==='principal-simples') atualizarPainelPrincipalCriterios();
         else {
           const destino = document.querySelector(`.bloco-atualizacao[data-atualizacao="${Number(bloco)}"] table.tabela-atualizacao`);
           if(destino) preservarFocoDosCriterios(() => renderizarIndicesEmTabela(destino, bloco));
@@ -5294,17 +5300,7 @@
           aplicarPercentuaisCriteriosPrincipalSimples();atualizarCalculos();
           marcarMemoriaPDFAlterada();
           if(existemConsolidacoesPosteriores(-1))await reprocessarFuturasEmSequencia(-1);
-          atualizarPainelPrincipalCriterios('simples');
-        }else if(bloco==='principal-acumulado'){
-          aplicarCriteriosAcumuladoPrincipal();
-          preservarFocoDosCriterios(() => {
-            document.getElementById('tbodyConsolidacaoAcumulado').innerHTML=montarHtmlConsolidacaoAcumulado();
-            bindCamposConsolidacaoAcumulado();
-            renderizarTcfaAcumulado();
-            atualizarPainelPrincipalCriterios('acumulado');
-          });
-          marcarMemoriaPDFAlterada();
-          if(existemConsolidacoesPosteriores(-1))await reprocessarFuturasEmSequencia(-1);
+          atualizarPainelPrincipalCriterios();
         }else{
           const idx=Number(bloco),d=simulacoesAdicionais[idx];
           if(!d)return;
@@ -5322,23 +5318,12 @@
             copiarMetadadosAtualizacao(d,atualizado);
             atualizado.criteriosComplementares=d.criteriosComplementares;
             salvarAtualizacaoAlterada(idx,atualizado,true);
-          }else{
-            d.composicao.forEach(row=>{
-              if(row.correcaoPctSicafiJudicial===undefined)row.correcaoPctSicafiJudicial=Number(row.correcaoPct||0);
-              aplicarTaxasCorrecaoNaLinha(row, novo);
-              if(row.selicPctAnteriorJudicial===undefined)row.selicPctAnteriorJudicial=Number(row.selicPct||0);
-              row.selicPct=novo.selic.metodo==='exclusiva'?Number(novo.selic.exclusiva||0):row.selicPctAnteriorJudicial;
-              row.poupancaPct=novo.poupanca.ativa?criterioLinhaValor(novo):0;
-              recalcularLinhaComposicao(row);
-            });
-            const atualizado=recomporDadosAcumuladoAtualizacao(d);
-            salvarAtualizacaoAlterada(idx,atualizado,true);
           }
           await reprocessarFuturasEmSequencia(idx);
           renderizarAtualizacoes();
         }
       };
-      if(bloco!=='principal-simples'&&bloco!=='principal-acumulado'){
+      if(bloco!=='principal-simples'){
         const idx=Number(bloco);
         executarEdicaoEmConsolidacaoAnterior(idx,JSON.stringify(novo)!==JSON.stringify(anterior),eventoAplicar,()=>{
           rascunhosCriteriosInline.delete(bloco);
@@ -5348,12 +5333,12 @@
         if(await solicitarAlteracaoDeDadosAnteriores(-1))await eventoAplicar();
         else {
           rascunhosCriteriosInline.delete(bloco);
-          atualizarPainelPrincipalCriterios(bloco==='principal-acumulado'?'acumulado':'simples');
+          atualizarPainelPrincipalCriterios();
         }
       } else await eventoAplicar();
     }
     function inicializarCriteriosComplementaresUI() {
-      atualizarPainelPrincipalCriterios('simples');atualizarPainelPrincipalCriterios('acumulado');
+      atualizarPainelPrincipalCriterios();
       const enviarEdicao = el => {
         if (!el?.dataset?.criterioCampo) return;
         const valor = String(el.type === 'checkbox' ? el.checked : el.value);
@@ -5631,7 +5616,7 @@
           dataConsolidacao: valorCampo('dataConsolidacaoAcumulado'),
           composicao: (dadosTcfaAcumulado.rows || []).map(r => ({ ...r })),
           totalComposicao,
-          criteriosComplementares: criteriosPrincipalAcumulado ? criteriosComplementaresNormalizados(criteriosPrincipalAcumulado) : null,
+          modoCorrecaoAcumulado,
           linhas: [
             { descricao: 'Valor Principal', percentual: '-', valor: valorCampo('acumValorPrincipal'), destaque: true, valorNegrito: true },
             { descricao: '(-)Somatório da amortização', percentual: '-', valor: valorCampo('acumSomatorioAmortizacao'), destaque: false, valorNegrito: false },
@@ -5640,18 +5625,11 @@
             { descricao: '(-)Compensação Estadual', percentual: '-', valor: valorCampo('acumCompensacaoEstadual'), destaque: false, valorNegrito: true },
             { descricao: '(=)Saldo Parcial', percentual: '-', valor: valorCampo('acumSaldoParcial'), destaque: true, valorNegrito: true },
             { descricao: '(-)Amortização sobre o Saldo Parcial', percentual: valorCampo('acumPercentualSapiens'), valor: valorCampo('acumSomatorioSapiens'), destaque: false, valorNegrito: false },
-            { descricao: '(+)Correção Monetária', percentual: criteriosPrincipalAcumulado?.ipca?.modo==='automatico'
-              ? `IPCA-E de ${criteriosPrincipalAcumulado.ipca.inicio} até ${criteriosPrincipalAcumulado.ipca.fim}: ${numeroPercentualJudicial4(criteriosPrincipalAcumulado.ipca.automatico)}`
-              : '-', valor: valorCampo('acumCorrecaoMonetaria'), destaque: false, valorNegrito: true },
+            { descricao: '(+)Correção Monetária', percentual: '-', valor: valorCampo('acumCorrecaoMonetaria'), destaque: false, valorNegrito: true },
             { descricao: '(=)Saldo Atualizado', percentual: '-', valor: valorCampo('acumSaldoAtualizado'), destaque: true, valorNegrito: true },
             { descricao: '(+)Multa', percentual: '-', valor: valorCampo('acumValorMulta'), destaque: false, valorNegrito: true },
             { descricao: '(+)Juros', percentual: '-', valor: valorCampo('acumValorJuros'), destaque: false, valorNegrito: true },
-            ...(criteriosPrincipalAcumulado?.poupanca?.ativa ? [
-              {descricao:'(+)Juros da Poupança',percentual:`De: ${criteriosPrincipalAcumulado.poupanca.inicio} até ${criteriosPrincipalAcumulado.poupanca.fim}: ${numeroParaPercentual(criterioLinhaValor(criteriosPrincipalAcumulado))}`,valor:valorCampo('acumValorJurosPoupanca'),destaque:false,valorNegrito:true},
-            ]:[]),
-            { descricao: '(+)SELIC', percentual: criteriosPrincipalAcumulado?.selic?.metodo==='exclusiva'
-              ? `Exclusiva de ${criteriosPrincipalAcumulado.selic.inicio} até ${criteriosPrincipalAcumulado.selic.fim}: ${numeroPercentualJudicial4(criteriosPrincipalAcumulado.selic.exclusiva)}`
-              : '-', valor: valorCampo('acumValorSelic'), destaque: false, valorNegrito: true },
+            { descricao: '(+)SELIC', percentual: '-', valor: valorCampo('acumValorSelic'), destaque: false, valorNegrito: true },
             { descricao: '(=)Total Parcial', percentual: '-', valor: valorCampo('acumTotalParcial'), destaque: true, valorNegrito: true },
             { descricao: '(+)Encargos Legais', percentual: valorCampo('acumPercentualEncargos'), valor: valorCampo('acumValorEncargos'), destaque: false, valorNegrito: true },
             { descricao: '(=)Valor Consolidado', percentual: '-', valor: valorCampo('acumValorConsolidado'), destaque: true, valorNegrito: true }
@@ -5958,6 +5936,7 @@
       destino.dataInicioSelicAuto = origem.dataInicioSelicAuto || destino.dataInicioSelicAuto || '';
       destino.dataFimSelicAuto = origem.dataFimSelicAuto || destino.dataFimSelicAuto || '';
       destino.modoMultaAcumulado = origem.modoMultaAcumulado || destino.modoMultaAcumulado;
+      destino.modoCorrecaoAcumulado = origem.modoCorrecaoAcumulado || destino.modoCorrecaoAcumulado;
       destino.modoSelicAcumulado = origem.modoSelicAcumulado || destino.modoSelicAcumulado;
       destino.modoSapiensAtualizacao = origem.modoSapiensAtualizacao || destino.modoSapiensAtualizacao;
       destino.modoCorrecaoMonetariaAtualizacao = origem.modoCorrecaoMonetariaAtualizacao || destino.modoCorrecaoMonetariaAtualizacao;
@@ -6367,7 +6346,7 @@
       const total = {
         valorOriginal: 0, saldo: 0, compensacaoRegular: 0, compensacaoManual: 0,
         correcaoValor: 0, saldoAtualizado: 0, multaValor: 0, jurosValor: 0,
-        selicValor: 0, valorPoupanca: 0, encargosValor: 0, valorConsolidado: 0
+        selicValor: 0, encargosValor: 0, valorConsolidado: 0
       };
       (rows || []).forEach(row => {
         if (recalcular) recalcularLinhaComposicao(row);
@@ -6393,9 +6372,7 @@
       const multa = Number(estado.valorMulta ?? total.multaValor ?? 0);
       const juros = Number(estado.valorJuros ?? total.jurosValor ?? 0);
       const selic = Number(estado.valorSelic ?? total.selicValor ?? 0);
-      const poupanca = Number(estado.valorPoupanca ?? total.valorPoupanca ?? 0);
-      const criterioJudicial = estado.criteriosComplementares || null;
-      const totalParcial = Number(estado.totalParcial ?? roundMoneyValue(saldoAtualizado + multa + juros + poupanca + selic));
+      const totalParcial = Number(estado.totalParcial ?? roundMoneyValue(saldoAtualizado + multa + juros + selic));
       const pctEncargos = Number(estado.percentualEncargos ?? 0);
       const encargos = Number(estado.valorEncargos ?? roundMoneyValue(totalParcial * pctEncargos / 100));
       const consolidado = Number(estado.valorConsolidado ?? roundMoneyValue(totalParcial + encargos));
@@ -6405,7 +6382,7 @@
         dataConsolidacao: estado.dataConsolidacao || '',
         composicao: rows,
         totalComposicao: total,
-        criteriosComplementares: criterioJudicial ? criteriosComplementaresNormalizados(criterioJudicial) : null,
+        modoCorrecaoAcumulado: estado.modoCorrecaoAcumulado || 'sicafi',
         linhas: [
           { descricao: 'Valor Principal', percentual: '-', valor: numeroParaMoeda(valorPrincipal), destaque: true, valorNegrito: true },
           { descricao: '(-)Somatório da amortização', percentual: '-', valor: numeroParaMoeda(somatorio), destaque: false, valorNegrito: false },
@@ -6414,18 +6391,11 @@
           { descricao: '(-)Compensação Estadual', percentual: '-', valor: numeroParaMoeda(compensacao), destaque: false, valorNegrito: true },
           { descricao: '(=)Saldo Parcial', percentual: '-', valor: numeroParaMoeda(saldoParcial), destaque: true, valorNegrito: true },
           { descricao: '(-)Amortização sobre o Saldo Parcial', percentual: numeroParaPercentual(pctSapiens), valor: numeroParaMoeda(sapiens), destaque: false, valorNegrito: false },
-          { descricao: '(+)Correção Monetária', percentual: criterioJudicial?.ipca?.modo==='automatico'
-            ? `IPCA-E de ${criterioJudicial.ipca.inicio} até ${criterioJudicial.ipca.fim}: ${numeroPercentualJudicial4(criterioJudicial.ipca.automatico)}`
-            : '-', valor: numeroParaMoeda(correcao), destaque: false, valorNegrito: true },
+          { descricao: '(+)Correção Monetária', percentual: '-', valor: numeroParaMoeda(correcao), destaque: false, valorNegrito: true },
           { descricao: '(=)Saldo Atualizado', percentual: '-', valor: numeroParaMoeda(saldoAtualizado), destaque: true, valorNegrito: true },
           { descricao: '(+)Multa', percentual: '-', valor: numeroParaMoeda(multa), destaque: false, valorNegrito: true },
           { descricao: '(+)Juros', percentual: '-', valor: numeroParaMoeda(juros), destaque: false, valorNegrito: true },
-          ...(criterioJudicial?.poupanca?.ativa ? [
-            {descricao:'(+)Juros da Poupança',percentual:`De: ${criterioJudicial.poupanca.inicio} até ${criterioJudicial.poupanca.fim}: ${numeroPercentualJudicial4(criterioLinhaValor(criterioJudicial))}`,valor:numeroParaMoeda(poupanca),destaque:false,valorNegrito:true},
-          ]:[]),
-          { descricao: '(+)SELIC', percentual: criterioJudicial?.selic?.metodo==='exclusiva'
-            ? `Exclusiva de ${criterioJudicial.selic.inicio} até ${criterioJudicial.selic.fim}: ${numeroPercentualJudicial4(criterioJudicial.selic.exclusiva)}`
-            : '-', valor: numeroParaMoeda(selic), destaque: false, valorNegrito: true },
+          { descricao: '(+)SELIC', percentual: '-', valor: numeroParaMoeda(selic), destaque: false, valorNegrito: true },
           { descricao: '(=)Total Parcial', percentual: '-', valor: numeroParaMoeda(totalParcial), destaque: true, valorNegrito: true },
           { descricao: '(+)Encargos Legais', percentual: numeroParaPercentual(pctEncargos), valor: numeroParaMoeda(encargos), destaque: false, valorNegrito: true },
           { descricao: '(=)Valor Consolidado', percentual: '-', valor: numeroParaMoeda(consolidado), destaque: true, valorNegrito: true }
@@ -6441,8 +6411,7 @@
         modoDataConsolidacao: modoDataConsolidacaoSelecionado('acumulado'),
         rows: clonarRowsComposicao(dadosTcfaAcumulado.rows || []),
         totalComposicao: obterTotalComposicaoAtual(),
-        criteriosComplementares: criteriosPrincipalAcumulado ? criteriosComplementaresNormalizados(criteriosPrincipalAcumulado) : null,
-        valorPoupanca: Number(obterTotalComposicaoAtual().valorPoupanca || 0),
+        modoCorrecaoAcumulado,
         valorPrincipal: moedaParaNumero(valorCampo('acumValorPrincipal')),
         somatorioAmortizacao: moedaParaNumero(valorCampo('acumSomatorioAmortizacao')),
         valorPosAmortizacao: moedaParaNumero(valorCampo('acumValorPosAmortizacao')),
@@ -6584,7 +6553,7 @@
         const saldoParcial = roundMoneyValue(aposAmort - desconto - compens);
         const amortSaldo = roundMoneyValue(saldoParcial * pctSapiens / 100);
         const saldoAtualizado = roundMoneyValue(saldoParcial - amortSaldo + corre);
-        const totalParcial = roundMoneyValue(saldoAtualizado + total.multaValor + total.jurosValor + Number(total.valorPoupanca||0) + total.selicValor);
+        const totalParcial = roundMoneyValue(saldoAtualizado + total.multaValor + total.jurosValor + total.selicValor);
         const pctEncargos = percentualNumeroLinha(origem, 'Encargos Legais');
         const encargos = total.encargosValor;
         const saida = dadosPdfAcumuladoDeEstado({
@@ -6597,8 +6566,8 @@
           somatorioSapiens: amortSaldo, correcaoMonetaria: corre,
           saldoAtualizado,
           valorMulta: total.multaValor, valorJuros: total.jurosValor,
-          valorSelic: total.selicValor, valorPoupanca:Number(total.valorPoupanca||0),
-          criteriosComplementares:origem.criteriosComplementares ? criteriosComplementaresNormalizados(origem.criteriosComplementares) : null,
+          valorSelic: total.selicValor,
+          modoCorrecaoAcumulado: modoComposicaoAtualizacao(origem, 'correcao'),
           totalParcial,
           percentualEncargos: pctEncargos, valorEncargos: encargos,
           valorConsolidado: total.valorConsolidado
@@ -7516,10 +7485,13 @@
           percentualSapiens: percentualNumeroLinha(anterior, 'Amortização sobre o Saldo Parcial'),
           somatorioSapiens: valorNumeroLinha(anterior, 'Amortização sobre o Saldo Parcial'),
           percentualEncargos: percentualNumeroLinha(anterior, 'Encargos Legais'),
-          criteriosComplementares: anterior.criteriosComplementares
+          modoCorrecaoAcumulado: modoComposicaoAtualizacao(anterior, 'correcao')
         } : estadoAcumuladoDaTela();
         if (!estadoBase || !(estadoBase.rows || []).length) throw new Error('Carregue a memória de cálculo para o preenchimento automático.');
         const rows = clonarRowsComposicao(estadoBase.rows);
+        if (estadoBase.modoCorrecaoAcumulado === 'automatico') {
+          await aplicarModoCorrecaoNasLinhas(rows, 'automatico', dataNova);
+        }
         await carregarBaseSelicRfb();
         rows.forEach(row => {
           row.multaPct = calcularPercentualMultaAutomatica(row.vencimento, dataNova);
@@ -7538,7 +7510,7 @@
         const sapiens = roundMoneyValue(saldoParcial * pctSapiens / 100);
         const correcao = total.correcaoValor;
         const saldoAtualizado = roundMoneyValue(saldoParcial - sapiens + correcao);
-        const totalParcial = roundMoneyValue(saldoAtualizado + total.multaValor + total.jurosValor + total.valorPoupanca + total.selicValor);
+        const totalParcial = roundMoneyValue(saldoAtualizado + total.multaValor + total.jurosValor + total.selicValor);
         const pctEncargos = Number(estadoBase.percentualEncargos ?? 0);
         const encargos = total.encargosValor;
         return dadosPdfAcumuladoDeEstado({
@@ -7546,7 +7518,7 @@
           dataConsolidacao: dataNova,
           rows,
           totalComposicao: total,
-          criteriosComplementares: estadoBase.criteriosComplementares,
+          modoCorrecaoAcumulado: estadoBase.modoCorrecaoAcumulado,
           valorPrincipal,
           somatorioAmortizacao: somatorio,
           valorPosAmortizacao,
@@ -7765,7 +7737,7 @@
           roundMoneyValue(baseEfetiva * taxaCorrecaoAnterior / 100)
         );
         row.correcaoPct = taxaCorrecaoNova;
-        delete row.taxasIndicesCorrecao;
+        row.correcaoPctSicafi = Number(percentuaisNovos.correcaoPctSicafi ?? taxaCorrecaoNova);
         row.correcaoValor = roundMoneyValue(correcaoAnterior + diferencaCorrecao);
         row.saldoAtualizado = roundMoneyValue(saldoAnterior + diferencaCorrecao);
         // Principal, amortização e compensações continuam exatamente como
@@ -7779,7 +7751,6 @@
         row.selicPctManual = row.selicPct;
         row.multaValor = roundMoneyValue(row.saldoAtualizado * row.multaPct / 100);
         row.jurosValor = roundMoneyValue(row.saldoAtualizado * row.jurosPct / 100);
-        row.valorPoupanca = roundMoneyValue(row.saldoAtualizado * Number(row.poupancaPct || 0) / 100);
         row.selicValor = roundMoneyValue(row.saldoAtualizado * row.selicPct / 100);
       });
 
@@ -7800,7 +7771,7 @@
         ? roundMoneyValue(saldoParcial * pctSapiens / 100)
         : valorNumeroLinha(anterior, 'Amortização sobre o Saldo Parcial');
       const saldoAtualizado = roundMoneyValue(saldoParcial - amortizacaoSapiens + totais.correcaoValor);
-      const totalParcial = roundMoneyValue(saldoAtualizado + totais.multaValor + totais.jurosValor + totais.valorPoupanca + totais.selicValor);
+      const totalParcial = roundMoneyValue(saldoAtualizado + totais.multaValor + totais.jurosValor + totais.selicValor);
       // Os encargos individuais são calculados pelos percentuais de cada débito.
       const encargos = totais.encargosValor;
       const dados = dadosPdfAcumuladoDeEstado({
@@ -7808,9 +7779,6 @@
         dataConsolidacao: memoria.dataConsolidacao,
         rows: anteriores,
         totalComposicao: totais,
-        criteriosComplementares: anterior.criteriosComplementares?.poupanca?.ativa
-          ? {...novosCriteriosComplementares(), poupanca: {...anterior.criteriosComplementares.poupanca}}
-          : null,
         valorPrincipal: principal,
         somatorioAmortizacao: somatorio,
         valorPosAmortizacao,
@@ -7946,7 +7914,7 @@
       }
       if (desc.includes('CORRECAO MONETARIA')) {
         if (!acumulado && coluna === 'percentual') return { campo: 'percentualCorrecaoMonetaria', tipo: 'percentual' };
-        if (coluna === 'valor') return { campo: 'correcaoMonetaria', tipo: 'moeda' };
+        if (!acumulado && coluna === 'valor') return { campo: 'correcaoMonetaria', tipo: 'moeda' };
       }
       if (desc === normalizarTextoBusca('(+)Juros')) {
         if (acumulado && coluna === 'valor') return { campo: 'valorJuros', tipo: 'moeda' };
@@ -8045,6 +8013,13 @@
     function htmlTabelaComposicaoDados(dados, indiceAtualizacao = null) {
       if (!Array.isArray(dados.composicao) || !dados.composicao.length) return '';
       const ehAtualizacao = indiceAtualizacao !== null;
+      const modoCorrecao = modoComposicaoAtualizacao(dados, 'correcao');
+      const cabecalhoCorrecao = ehAtualizacao ? `
+                    <select class="select-modo-composicao" data-modo-composicao-atualizacao="1" data-atualizacao="${indiceAtualizacao}" data-tipo="correcao" aria-label="Modo de cálculo da correção monetária no TCFA acumulado">
+                      <option value="sicafi" ${modoCorrecao === 'sicafi' ? 'selected' : ''}>Correção Monetária (sicafi)</option>
+                      <option value="automatico" ${modoCorrecao === 'automatico' ? 'selected' : ''}>Correção Monetária (automático)</option>
+                      <option value="manual" ${modoCorrecao === 'manual' ? 'selected' : ''}>Correção Monetária (manual)</option>
+                    </select>` : 'Correção Monetária';
       const modoMulta = ehAtualizacao ? modoComposicaoAtualizacao(dados, 'multa') : 'sicafi';
       const modoSelic = ehAtualizacao ? modoComposicaoAtualizacao(dados, 'selic') : 'sicafi';
       const cabecalhoMulta = ehAtualizacao ? `
@@ -8062,7 +8037,7 @@
       const colgroup = `
           <colgroup>
             <col class="col-comp-debito"><col class="col-comp-trimestre"><col class="col-comp-vencimento">
-            <col class="col-comp-valor-original"><col class="col-comp-saldo">
+            <col class="col-comp-valor-original">
             <col class="col-comp-compensacao"><col class="col-comp-compensacao">
             <col class="col-comp-percentual"><col class="col-comp-valor"><col class="col-comp-saldo-atualizado">
             <col class="col-comp-percentual"><col class="col-comp-valor">
@@ -8072,14 +8047,15 @@
           </colgroup>`;
       const percentualCell = (row, idx, campo, bloquearEdicao) => {
         if (!ehAtualizacao) return numeroParaPercentual(row[campo]);
-        return `<input class="campo-composicao-percentual" data-percentual-composicao-atualizacao="1" data-atualizacao="${indiceAtualizacao}" data-idx="${idx}" data-campo="${campo}" value="${formatarPctNumero(row[campo])}" ${bloquearEdicao ? 'readonly tabindex="-1"' : ''}>`;
+        const rotulo = campo === 'correcaoPct' ? ' aria-label="Percentual de IPCA"' : '';
+        return `<input class="campo-composicao-percentual" data-percentual-composicao-atualizacao="1" data-atualizacao="${indiceAtualizacao}" data-idx="${idx}" data-campo="${campo}"${rotulo} value="${formatarPctNumero(row[campo])}" ${bloquearEdicao ? 'readonly tabindex="-1"' : ''}>`;
       };
       const linhas = dados.composicao.map((row, idx) => `
         <tr class="${idx % 2 === 0 ? 'linha-composicao-par' : 'linha-composicao-impar'}">
           <td>${escapeHtml(row.debito)}</td><td>${escapeHtml(row.trimestreAno)}</td><td>${escapeHtml(row.vencimento)}</td>
-          <td>${numeroParaMoeda(row.valorOriginal)}</td><td>${numeroParaMoeda(row.saldo)}</td>
+          <td>${numeroParaMoeda(row.valorOriginal)}</td>
           <td>${numeroParaMoeda(row.compensacaoRegular)}</td><td>${numeroParaMoeda(row.compensacaoManual)}</td>
-          <td class="${ehAtualizacao ? 'celula-editavel-composicao' : ''}">${percentualCell(row, idx, 'correcaoPct', dados.criteriosComplementares?.ipca?.modo !== 'sicafi')}</td><td>${numeroParaMoeda(row.correcaoValor)}</td><td>${numeroParaMoeda(row.saldoAtualizado)}</td>
+          <td class="${ehAtualizacao ? 'celula-editavel-composicao' : ''}">${percentualCell(row, idx, 'correcaoPct', modoCorrecao !== 'manual')}</td><td>${numeroParaMoeda(row.correcaoValor)}</td><td>${numeroParaMoeda(row.saldoAtualizado)}</td>
           <td class="${ehAtualizacao ? 'celula-editavel-composicao' : ''}">${percentualCell(row, idx, 'multaPct', modoMulta !== 'manual')}</td><td>${numeroParaMoeda(row.multaValor)}</td>
           <td class="${ehAtualizacao ? 'celula-editavel-composicao' : ''}">${percentualCell(row, idx, 'jurosPct', false)}</td><td>${numeroParaMoeda(row.jurosValor)}</td>
           <td class="${ehAtualizacao ? 'celula-editavel-composicao' : ''}">${percentualCell(row, idx, 'selicPct', modoSelic !== 'manual')}</td><td>${numeroParaMoeda(row.selicValor)}</td>
@@ -8089,7 +8065,7 @@
       const linhaTotal = `
         <tr class="linha-total-composicao">
           <td>TOTAIS</td><td></td><td></td>
-          <td>${numeroParaMoeda(total.valorOriginal)}</td><td>${numeroParaMoeda(total.saldo)}</td>
+          <td>${numeroParaMoeda(total.valorOriginal)}</td>
           <td>${numeroParaMoeda(total.compensacaoRegular)}</td><td>${numeroParaMoeda(total.compensacaoManual)}</td>
           <td></td><td>${numeroParaMoeda(total.correcaoValor)}</td><td>${numeroParaMoeda(total.saldoAtualizado)}</td>
           <td></td><td>${numeroParaMoeda(total.multaValor)}</td>
@@ -8103,8 +8079,8 @@
         <div class="tabela-wrapper"><table class="tabela-composicao-acumulado" aria-label="Composição do débito acumulado">
           ${colgroup}
           <thead>
-            <tr class="linha-grupo-composicao"><th rowspan="2">Débito</th><th rowspan="2">Trim.</th><th rowspan="2">Venc.</th><th rowspan="2">Valor<br>Original</th><th rowspan="2">Saldo</th><th colspan="2">Compensação</th><th colspan="3">Correção Monetária</th><th colspan="2">${cabecalhoMulta}</th><th colspan="2">Juros</th><th colspan="2">${cabecalhoSelic}</th><th colspan="2">Encargo Legal</th><th rowspan="2">Valor<br>Consolidado</th></tr>
-            <tr class="linha-subgrupo-composicao"><th>Regular</th><th>Manual</th><th>%</th><th>Valor<br>IPCA</th><th>Saldo<br>Atualizado</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th></tr>
+            <tr class="linha-grupo-composicao"><th rowspan="2">Débito</th><th rowspan="2">Trim.</th><th rowspan="2">Venc.</th><th rowspan="2">Valor<br>Original</th><th colspan="2">Compensação</th><th colspan="2">${cabecalhoCorrecao}</th><th rowspan="2">Saldo<br>Atualizado</th><th colspan="2">${cabecalhoMulta}</th><th colspan="2">Juros</th><th colspan="2">${cabecalhoSelic}</th><th colspan="2">Encargo Legal</th><th rowspan="2">Valor<br>Consolidado</th></tr>
+            <tr class="linha-subgrupo-composicao"><th>Regular</th><th>Manual</th><th>% IPCA</th><th>Valor<br>IPCA</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th></tr>
           </thead>
           <tbody>${linhas}${linhaTotal}</tbody>
         </table></div>`;
@@ -8156,6 +8132,8 @@
       delete copia.dataFimMultaAuto;
       delete copia.dataInicioSelicAuto;
       delete copia.dataFimSelicAuto;
+      delete copia.modoCorrecaoAcumulado;
+      delete copia._modoCorrecaoEditadoNestaEtapa;
       delete copia.modoMultaAcumulado;
       delete copia.modoSelicAcumulado;
       delete copia.modoSapiensAtualizacao;
@@ -8163,6 +8141,7 @@
       if (Array.isArray(copia.composicao)) {
         copia.composicao = copia.composicao.map(row => {
           const r = { ...row };
+          delete r.correcaoPctSicafi;
           delete r.multaPctManual;
           delete r.selicPctManual;
           return r;
@@ -8235,7 +8214,8 @@
 
     function modoComposicaoAtualizacao(dados, tipo) {
       if (!dados || dados.tipoDebito !== 'TCFA_ACUMULADO') return 'sicafi';
-      const valor = tipo === 'multa' ? (dados.modoMultaAcumulado || 'sicafi') : (tipo === 'selic' ? (dados.modoSelicAcumulado || 'sicafi') : 'sicafi');
+      const campo = {correcao: 'modoCorrecaoAcumulado', multa: 'modoMultaAcumulado', selic: 'modoSelicAcumulado'}[tipo];
+      const valor = dados[campo];
       return ['sicafi', 'automatico', 'manual'].includes(valor) ? valor : 'sicafi';
     }
 
@@ -8257,14 +8237,12 @@
       const sapiens = dados.modoSapiensAtualizacao === 'percentual'
         ? roundMoneyValue(saldoParcial * pctSapiens / 100)
         : (Number.isFinite(sapiensInformado) ? sapiensInformado : roundMoneyValue(saldoParcial * pctSapiens / 100));
-      const correcao = dados.criteriosComplementares?.ipca?.modo !== 'sicafi'
-        ? Number(total.correcaoValor || 0) : valorNumeroLinha(dados, 'Correção Monetária');
+      const correcao = total.correcaoValor;
       const saldoAtualizado = roundMoneyValue(saldoParcial - sapiens + correcao);
       const multa = total.multaValor;
-      const juros = valorNumeroLinha(dados, 'Juros');
+      const juros = dados._alteracoesMonetariasLocais?.valorJuros ?? total.jurosValor;
       const selic = total.selicValor;
-      const valorPoupanca = Number(total.valorPoupanca || 0);
-      const totalParcial = roundMoneyValue(saldoAtualizado + multa + juros + valorPoupanca + selic);
+      const totalParcial = roundMoneyValue(saldoAtualizado + multa + juros + selic);
       const pctEncargos = percentualNumeroLinha(dados, 'Encargos Legais');
       const encargos = total.encargosValor;
       const novo = dadosPdfAcumuladoDeEstado({
@@ -8286,8 +8264,7 @@
         valorMulta: multa,
         valorJuros: juros,
         valorSelic: selic,
-        valorPoupanca,
-        criteriosComplementares: dados.criteriosComplementares ? criteriosComplementaresNormalizados(dados.criteriosComplementares) : null,
+        modoCorrecaoAcumulado: modoComposicaoAtualizacao(dados, 'correcao'),
         totalParcial,
         percentualEncargos: pctEncargos,
         valorEncargos: encargos,
@@ -8302,7 +8279,7 @@
       novo.modoMultaAcumulado = dados.modoMultaAcumulado || 'sicafi';
       novo.modoSelicAcumulado = dados.modoSelicAcumulado || 'sicafi';
       novo.modoSapiensAtualizacao = dados.modoSapiensAtualizacao || '';
-      if (dados.criteriosComplementares) novo.criteriosComplementares = criteriosComplementaresNormalizados(dados.criteriosComplementares);
+      novo._modoCorrecaoEditadoNestaEtapa = dados._modoCorrecaoEditadoNestaEtapa;
       novo._alteracoesMonetariasLocais = { ...(dados._alteracoesMonetariasLocais || {}) };
       return novo;
     }
@@ -8358,6 +8335,24 @@
       const modo = ['sicafi', 'automatico', 'manual'].includes(select?.value) ? select.value : 'sicafi';
       const dados = simulacoesAdicionais[indice];
       if (!dados || dados.tipoDebito !== 'TCFA_ACUMULADO') return;
+      if (tipo === 'correcao') {
+        const rows = clonarRowsComposicao(dados.composicao);
+        select.disabled = true;
+        try {
+          await aplicarModoCorrecaoNasLinhas(rows, modo, dados.dataConsolidacao);
+          if (simulacoesAdicionais[indice] !== dados) return;
+          const novo = recomporDadosAcumuladoAtualizacao({
+            ...dados, composicao: rows, modoCorrecaoAcumulado: modo, _modoCorrecaoEditadoNestaEtapa: true
+          });
+          salvarAtualizacaoAlterada(indice, novo, true);
+        } catch (erro) {
+          showToast(normalizarMensagemErro(erro, 'Não foi possível calcular a Correção Monetária.'), 'error');
+        } finally {
+          select.disabled = false;
+        }
+        renderizarAtualizacoes();
+        return;
+      }
       if (modo === 'automatico') {
         await aplicarModoAutomaticoComposicaoAtualizacao(indice, tipo, { mostrarSucesso: true });
         return;
@@ -8414,9 +8409,13 @@
       if (!dados.composicao?.[idx]) return;
       const row = dados.composicao[idx];
       const valorInformado = parseNumeroFlexivel(input.value);
-      if (valorInformado === Number(row[campo] || 0)) return;
+      const valorAnterior = Number(row[campo] || 0);
+      const valorExibido = campo === 'correcaoPct' ? parseNumeroFlexivel(formatarPctNumero(valorAnterior)) : valorAnterior;
+      if (valorInformado === valorExibido) return;
       row[campo] = valorInformado;
-      if (dados.consolidacaoPG && dados._etapaPagamento) {
+      if (campo === 'correcaoPct') {
+        dados._modoCorrecaoEditadoNestaEtapa = true;
+      } else if (dados.consolidacaoPG && dados._etapaPagamento) {
         dados._taxasComponentesPagamento ||= {};
         dados._taxasComponentesPagamento[row.debito] = {...dados._taxasComponentesPagamento[row.debito], [campo]: valorInformado};
       }
@@ -8454,12 +8453,11 @@
       if ('compensacaoEstadual' in alteracoesLocais) copiar('Compensação Estadual', ['valor']);
       copiar('Amortização sobre o Saldo Parcial', ['percentual']);
       if ('somatorioSapiens' in alteracoesLocais) copiar('Amortização sobre o Saldo Parcial', ['valor']);
-      if ('correcaoMonetaria' in alteracoesLocais) copiar('Correção Monetária', ['valor']);
       if ('valorJuros' in alteracoesLocais) copiar('Juros', ['valor']);
       return linhas;
     }
 
-    function reaplicarEdicoesPagamento(novo, anterior) {
+    async function reaplicarEdicoesPagamento(novo, anterior) {
       const edicoes = anterior._edicoesPagamento || {};
       const pagamento = novo.pagamento;
       pagamento.registrosDaRelacao = anterior.pagamento.registrosDaRelacao;
@@ -8474,11 +8472,30 @@
         copiarMetadadosAtualizacao(anterior, atualizado);
         novo = atualizado;
       }
+      if (novo.tipoDebito === 'TCFA_ACUMULADO' && anterior._modoCorrecaoEditadoNestaEtapa) {
+        const modo = modoComposicaoAtualizacao(anterior, 'correcao');
+        const rows = novo.composicao;
+        if (modo === 'manual') {
+          const taxasAnteriores = new Map(anterior.composicao.map(row => [row.debito, row]));
+          for (const row of rows) {
+            const anterior = taxasAnteriores.get(row.debito);
+            if (!anterior) continue;
+            row.correcaoPct = anterior.correcaoPct;
+            recalcularLinhaComposicao(row);
+          }
+        } else {
+          await aplicarModoCorrecaoNasLinhas(rows, modo, novo.dataConsolidacao);
+        }
+        novo.modoCorrecaoAcumulado = modo;
+        novo._modoCorrecaoEditadoNestaEtapa = true;
+      }
       for (const [debito, taxas] of Object.entries(anterior._taxasComponentesPagamento || {})) {
         const row = novo.composicao?.find(item => item.debito === debito);
         if (row) { Object.assign(row, taxas); recalcularLinhaComposicao(row); }
       }
-      if (anterior._taxasComponentesPagamento) novo = recomporDadosAcumuladoAtualizacao(novo);
+      if (anterior._taxasComponentesPagamento || novo._modoCorrecaoEditadoNestaEtapa) {
+        novo = recomporDadosAcumuladoAtualizacao(novo);
+      }
       novo.consolidacaoPG = true;
       novo.pagamento = pagamento;
       novo._edicoesPagamento = edicoes;
@@ -8550,11 +8567,13 @@
         dados.modoSapiensAtualizacao = 'valor';
         alterarLinhaDadosAtualizacao(dados, 'Amortização sobre o Saldo Parcial', { valor: numeroParaMoeda(valorNumerico) });
       }
-      if (campo === 'correcaoMonetaria') alterarLinhaDadosAtualizacao(dados, 'Correção Monetária', { valor: numeroParaMoeda(valorNumerico) });
-      if (campo === 'valorJuros') alterarLinhaDadosAtualizacao(dados, 'Juros', { valor: numeroParaMoeda(valorNumerico) });
+      if (campo === 'valorJuros') {
+        dados._alteracoesMonetariasLocais ||= {};
+        dados._alteracoesMonetariasLocais.valorJuros = valorNumerico;
+      }
       const novo = recomporDadosAcumuladoAtualizacao(dados);
       copiarMetadadosAtualizacao(dadosOriginais, novo);
-      if (['somatorioAmortizacao', 'compensacaoEstadual', 'somatorioSapiens', 'correcaoMonetaria', 'valorJuros'].includes(campo)) {
+      if (['somatorioAmortizacao', 'compensacaoEstadual', 'somatorioSapiens', 'valorJuros'].includes(campo)) {
         novo._alteracoesMonetariasLocais[campo] = valorNumerico;
       }
       novo.modoSapiensAtualizacao = dados.modoSapiensAtualizacao || dadosOriginais.modoSapiensAtualizacao;
@@ -8591,6 +8610,8 @@
       const data = String(dadosAtuais.dataConsolidacao || '').trim();
       if (dadosAtuais.tipoDebito === 'TCFA_ACUMULADO') {
         const novasTaxas = clonarRowsComposicao(dadosAtuais.composicao || []);
+        const modoCorrecao = modoComposicaoAtualizacao(dadosAtuais, 'correcao');
+        if (modoCorrecao === 'automatico') await aplicarModoCorrecaoNasLinhas(novasTaxas, modoCorrecao, data);
         const modoMulta = modoComposicaoAtualizacao(dadosAtuais, 'multa');
         const modoSelic = modoComposicaoAtualizacao(dadosAtuais, 'selic');
         if (modoSelic === 'automatico') await carregarBaseSelicRfb();
@@ -8611,20 +8632,6 @@
           modoSapiensAtualizacao: dadosAtuais.modoSapiensAtualizacao || 'valor'
         }, linhasPercentuais, anterior);
         copiarMetadadosAtualizacao(dadosAtuais, novo);
-        if(dadosAtuais.criteriosComplementares) {
-          novo.criteriosComplementares=criteriosComplementaresNormalizados(dadosAtuais.criteriosComplementares);
-          const config=novo.criteriosComplementares;
-          novo.composicao.forEach(row=>{
-            const ref=(dadosAtuais.composicao||[]).find(r=>String(r.debito)===String(row.debito));
-            row.correcaoPctSicafiJudicial=ref?.correcaoPctSicafiJudicial ?? row.correcaoPct;
-            aplicarTaxasCorrecaoNaLinha(row, config);
-            row.selicPctAnteriorJudicial=ref?.selicPctAnteriorJudicial ?? row.selicPct;
-            if(config.selic.metodo==='exclusiva')row.selicPct=Number(config.selic.exclusiva||0);
-            row.poupancaPct=config.poupanca.ativa?criterioLinhaValor(config):0;
-            recalcularLinhaComposicao(row);
-          });
-          Object.assign(novo,recomporDadosAcumuladoAtualizacao(novo));
-        }
         // Campos monetários editados nesta própria consolidação são exceções
         // explícitas à herança progressiva; os demais vêm da etapa anterior.
         let recalculado = novo;
@@ -8632,6 +8639,8 @@
           recalculado = aplicarAlteracaoConsolidacaoAtualizacao(recalculado, campo, valor);
         }
         // Os modos de cálculo selecionados permanecem como estavam antes do reprocessamento.
+        recalculado.modoCorrecaoAcumulado = modoCorrecao;
+        recalculado._modoCorrecaoEditadoNestaEtapa = dadosAtuais._modoCorrecaoEditadoNestaEtapa;
         recalculado.modoMultaAcumulado = modoMulta;
         recalculado.modoSelicAcumulado = modoSelic;
         return recalculado;
@@ -8714,9 +8723,11 @@
 
       if (dadosAtuais.tipoDebito === 'TCFA_ACUMULADO') {
         let base;
+        let baseRecalculada = true;
         try {
           base = await criarAtualizacaoAutomatica(dataFinal, indice);
         } catch (_) {
+          baseRecalculada = false;
           // Mesmo se a atualização automática externa não estiver disponível,
           // o ponto de partida é a composição anterior, nunca saldos antigos.
           base = obterConsolidacaoVigenteParaPagamento(indice);
@@ -8742,12 +8753,10 @@
         rowsBase.forEach((row, idx) => {
           const atual = taxasPorNumeroDebito.get(String(row.debito || '')) || rowsAtuais[idx] || {};
           normalizarPercentuaisManuaisComposicao(atual);
-          if (Number.isFinite(Number(atual.correcaoPct))) row.correcaoPct = Number(atual.correcaoPct);
-          row.correcaoPctSicafiJudicial = atual.correcaoPctSicafiJudicial;
-          if (atual.taxasIndicesCorrecao) row.taxasIndicesCorrecao = atual.taxasIndicesCorrecao;
-          else if (Number.isFinite(Number(atual.correcaoPct))) delete row.taxasIndicesCorrecao;
-          row.selicPctAnteriorJudicial = atual.selicPctAnteriorJudicial;
-          row.poupancaPct=Number(atual.poupancaPct || 0);
+          if (dadosAtuais._modoCorrecaoEditadoNestaEtapa && Number.isFinite(Number(atual.correcaoPct))) {
+            row.correcaoPct = Number(atual.correcaoPct);
+            row.correcaoPctSicafi = atual.correcaoPctSicafi;
+          }
           if (Number.isFinite(Number(atual.jurosPct))) row.jurosPct = Number(atual.jurosPct);
           row.encargosPct = percentualEncargos;
           if (modoComposicaoAtualizacao(dados, 'multa') === 'automatico') {
@@ -8770,6 +8779,13 @@
             delete row._precisaSelicAutomatica;
           });
         }
+        if (dadosAtuais._modoCorrecaoEditadoNestaEtapa) {
+          dados.modoCorrecaoAcumulado = modoComposicaoAtualizacao(dadosAtuais, 'correcao');
+        }
+        if (dados.modoCorrecaoAcumulado === 'automatico' &&
+            (!baseRecalculada || dadosAtuais._modoCorrecaoEditadoNestaEtapa)) {
+          await aplicarModoCorrecaoNasLinhas(rowsBase, 'automatico', dataFinal);
+        }
         rowsBase.forEach(recalcularLinhaComposicao);
 
         const temp = recomporDadosAcumuladoAtualizacao({
@@ -8779,9 +8795,10 @@
           modoMultaAcumulado: dados.modoMultaAcumulado,
           modoSelicAcumulado: dados.modoSelicAcumulado,
           modoSapiensAtualizacao: dados.modoSapiensAtualizacao,
-          criteriosComplementares: dadosAtuais.criteriosComplementares || dados.criteriosComplementares
+          _modoCorrecaoEditadoNestaEtapa: dadosAtuais._modoCorrecaoEditadoNestaEtapa
         });
         copiarMetadadosAtualizacao(dadosAtuais, temp);
+        temp.modoCorrecaoAcumulado = modoComposicaoAtualizacao(dados, 'correcao');
         temp.modoSapiensAtualizacao = dadosAtuais.modoSapiensAtualizacao || '';
         return temp;
       }
@@ -9083,9 +9100,9 @@
             return;
           }
         }
-        await executarEdicaoEmConsolidacaoAnterior(indice, true, () => {
+        await executarEdicaoEmConsolidacaoAnterior(indice, true, async () => {
           const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice, origem, autorizado);
-          const ajustado = reaplicarEdicoesPagamento(novo, atual);
+          const ajustado = await reaplicarEdicoesPagamento(novo, atual);
           identificarPagamentoManual(ajustado.pagamento);
           ajustado._etapaPagamento = atual._etapaPagamento;
           simulacoesAdicionais[indice] = ajustado;
@@ -9220,10 +9237,13 @@
         input.addEventListener('blur', event => {
           const indice = Number(input.dataset.atualizacao), dados = simulacoesAdicionais[indice];
           if (!dados) return;
+          if (input.readOnly) return;
           const linha = dados.composicao?.[Number(input.dataset.idx)];
           const anterior = input.dataset.campo === 'encargosPct'
             ? percentualNumeroLinha(dados, 'Encargos Legais') : linha?.[input.dataset.campo];
-          const diferente = anterior !== undefined && parseNumeroFlexivel(input.value) !== Number(anterior || 0);
+          const valorExibido = input.dataset.campo === 'correcaoPct' && anterior !== undefined
+            ? parseNumeroFlexivel(formatarPctNumero(anterior)) : Number(anterior || 0);
+          const diferente = anterior !== undefined && parseNumeroFlexivel(input.value) !== valorExibido;
           executarEdicaoEmConsolidacaoAnterior(indice, diferente,
             () => aoAlterarPercentualComposicaoAtualizacao(event), () => renderizarAtualizacoes());
         });
@@ -9751,7 +9771,7 @@
         }
 
         if (dadosItem.tipoDebito === 'TCFA_ACUMULADO' && Array.isArray(dadosItem.composicao) && dadosItem.composicao.length) {
-          const colComp = [32, 30, 33, 34, 30, 28, 28, 28, 30, 33, 26, 30, 24, 30, 28, 32, 26, 32, 36];
+          const colComp = [32, 30, 33, 34, 28, 28, 28, 30, 33, 26, 30, 24, 30, 28, 32, 26, 32, 36];
           const totalColComp = colComp.reduce((a, b) => a + b, 0);
           const escalaComp = tabelaLargura / totalColComp;
           const colsC = colComp.map(v => v * escalaComp);
@@ -9785,37 +9805,36 @@
               [1, 'Trim.'],
               [2, 'Venc.'],
               [3, 'Valor\nOriginal'],
-              [4, 'Saldo'],
-              [18, 'Valor\nConsol.']
+              [8, 'Saldo\nAtual.'],
+              [17, 'Valor\nConsol.']
             ].forEach(([indice, rotulo]) => {
               celula(xColunaComposicao(indice), yTopoCabecalho, colsC[indice], alturaCabC, '0.88', rotulo, opcoesRotuloFixo);
             });
 
             [
-              [5, 2, 'Compensação'],
-              [7, 3, 'Correção\nMonetária'],
-              [10, 2, 'Multa'],
-              [12, 2, 'Juros'],
-              [14, 2, 'SELIC'],
-              [16, 2, 'Encargo\nLegal']
+              [4, 2, 'Compensação'],
+              [6, 2, 'Correção\nMonetária'],
+              [9, 2, 'Multa'],
+              [11, 2, 'Juros'],
+              [13, 2, 'SELIC'],
+              [15, 2, 'Encargo\nLegal']
             ].forEach(([inicio, quantidade, rotulo]) => {
               celula(xColunaComposicao(inicio), yTopoCabecalho, larguraColunasComposicao(inicio, quantidade), alturaGrupoCabC, '0.88', rotulo, opcoesGrupo);
             });
 
             const subgrupos = [
-              [5, 'Regular'],
-              [6, 'Manual'],
-              [7, '%'],
-              [8, 'Valor\nCorr.'],
-              [9, 'Saldo\nAtual.'],
-              [10, '%'],
-              [11, 'Valor'],
-              [12, '%'],
-              [13, 'Valor'],
-              [14, '%'],
-              [15, 'Valor'],
-              [16, '%'],
-              [17, 'Valor']
+              [4, 'Regular'],
+              [5, 'Manual'],
+              [6, '% IPCA'],
+              [7, 'Valor\nIPCA'],
+              [9, '%'],
+              [10, 'Valor'],
+              [11, '%'],
+              [12, 'Valor'],
+              [13, '%'],
+              [14, 'Valor'],
+              [15, '%'],
+              [16, 'Valor']
             ];
 
             subgrupos.forEach(([indice, rotulo]) => {
@@ -9830,12 +9849,12 @@
             let x = x0;
             const cinzaLinha = total ? '0.88' : '0.97';
             const valores = total ? [
-              'TOTAIS', '', '', numeroParaMoeda(row.valorOriginal), numeroParaMoeda(row.saldo), numeroParaMoeda(row.compensacaoRegular),
+              'TOTAIS', '', '', numeroParaMoeda(row.valorOriginal), numeroParaMoeda(row.compensacaoRegular),
               numeroParaMoeda(row.compensacaoManual), '', numeroParaMoeda(row.correcaoValor), numeroParaMoeda(row.saldoAtualizado), '',
               numeroParaMoeda(row.multaValor), '', numeroParaMoeda(row.jurosValor), '', numeroParaMoeda(row.selicValor), '',
               numeroParaMoeda(row.encargosValor), numeroParaMoeda(row.valorConsolidado)
             ] : [
-              row.debito, row.trimestreAno, row.vencimento, numeroParaMoeda(row.valorOriginal), numeroParaMoeda(row.saldo),
+              row.debito, row.trimestreAno, row.vencimento, numeroParaMoeda(row.valorOriginal),
               numeroParaMoeda(row.compensacaoRegular), numeroParaMoeda(row.compensacaoManual), numeroParaPercentual(row.correcaoPct),
               numeroParaMoeda(row.correcaoValor), numeroParaMoeda(row.saldoAtualizado), numeroParaPercentual(row.multaPct),
               numeroParaMoeda(row.multaValor), numeroParaPercentual(row.jurosPct), numeroParaMoeda(row.jurosValor), numeroParaPercentual(row.selicPct),
@@ -9929,7 +9948,7 @@
           const linha = linhasPdf[indiceLinha];
           const descricaoNormalizada = normalizarTextoBusca(linha?.descricao || '');
 
-          if (descricaoNormalizada === normalizarTextoBusca('(+)Correção Monetária')) {
+          if (dadosItem.tipoDebito !== 'TCFA_ACUMULADO' && descricaoNormalizada === normalizarTextoBusca('(+)Correção Monetária')) {
             const linhaAmortizacao = linhasPdf[indiceLinha + 1];
             const linhaSaldo = linhasPdf[indiceLinha + 2];
             const ehAmortizacao = normalizarTextoBusca(linhaAmortizacao?.descricao || '').includes(normalizarTextoBusca('Amortização da Correção Monetária'));
@@ -10165,6 +10184,19 @@
         executarEdicaoEmConsolidacaoAnterior(-1, diferente,
           () => aoAlterarModoSelic(event), () => selecionarModoEncargo('selic', modoEncargoSelecionado('selic')));
       }));
+      const modoCorrecaoAcumuladoSelect = document.getElementById('modoCorrecaoAcumulado');
+      modoCorrecaoAcumuladoSelect?.addEventListener('change', async () => {
+        const modo = modoCorrecaoAcumuladoSelect.value;
+        if (modo === modoCorrecaoAcumulado) return;
+        modoCorrecaoAcumuladoSelect.disabled = true;
+        try {
+          if (existemConsolidacoesPosteriores(-1) && !await solicitarAlteracaoDeDadosAnteriores(-1)) return;
+          if (await aplicarModoCorrecaoPrincipal(modo)) await reprocessarFuturasEmSequencia(-1);
+        } finally {
+          modoCorrecaoAcumuladoSelect.value = modoCorrecaoAcumulado;
+          modoCorrecaoAcumuladoSelect.disabled = false;
+        }
+      });
       const modoMultaAcumuladoSelect = document.getElementById('modoMultaAcumulado');
       if (modoMultaAcumuladoSelect) modoMultaAcumuladoSelect.addEventListener('change', event => {
         const diferente = modoMultaAcumuladoSelect.value !== modoComposicaoAcumulado('multa');
