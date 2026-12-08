@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_117 -->
+  <!-- Versão: simulador_consolidacao_debito_v_118 -->
 
   <style>
     :root {
@@ -1162,6 +1162,9 @@
     }
     .excluir-grupo-pagamento:hover { background:#f9e9e9; }
     .grupo-pagamento .campo-valor-pagamento { display:block; margin-top:4px; }
+    .grupo-pagamento .campo-valor-pagamento[readonly] {
+      background:#ecefed; border-color:#ccd2ce; color:#505a55; cursor:default;
+    }
     .grupo-pagamento .campo-data { width:145px; text-align:center; }
     .campos-principais-pagamento { display:grid; grid-template-columns: minmax(130px, 155px) minmax(135px, 1fr); gap:12px; }
     .campos-principais-pagamento .campo-data { width:100%; }
@@ -6998,11 +7001,6 @@
       return roundMoneyValue(registros.reduce((soma, item) => soma + (item[campo] ?? 0), 0));
     }
 
-    function validarValorImportado(valor, registros = []) {
-      const importado = somarValoresPagamento(registros);
-      if (valor < importado) throw new Error(`O valor deve incluir o total de R$ ${numeroParaMoeda(importado)} dos pagamentos importados. Remova o grupo para excluí-los.`);
-    }
-
     function identificarPagamentoManual(pagamento) {
       const importado = somarValoresPagamento(pagamento.registrosDaRelacao || []);
       if (pagamento.valor > importado && !pagamento.numeroManual) {
@@ -7115,10 +7113,15 @@
           || adicionarGrupoPagamento(false);
         const entrada = grupo.querySelector('[data-data-pagamento]');
         const quantia = grupo.querySelector('[data-valor-pagamento]');
-        entrada.value = data;
-        entrada.readOnly = true;
+        const valorAnterior = grupo.valorFixoPagamento ?? moedaParaNumero(quantia.value);
         grupo.registrosDaRelacao = [...(grupo.registrosDaRelacao || []), ...registros];
-        quantia.value = numeroParaMoeda(roundMoneyValue(moedaParaNumero(quantia.value) + somarValoresPagamento(registros)));
+        grupo.valorFixoPagamento = roundMoneyValue(valorAnterior + somarValoresPagamento(registros));
+        entrada.value = data;
+        quantia.value = numeroParaMoeda(grupo.valorFixoPagamento);
+        for (const campo of [entrada, quantia]) {
+          campo.readOnly = true;
+          campo.tabIndex = -1;
+        }
       }
       const dataGrupo = item => item.querySelector('[data-data-pagamento]').value;
       const ordenados = [...grupos.children].sort((a, b) => {
@@ -7129,7 +7132,7 @@
       grupos.append(...ordenados);
       atualizarNumeracaoDosPagamentos();
       mostrarEtapaPagamento('lancamento');
-      grupos.querySelector('[data-data-pagamento]')?.focus();
+      grupos.querySelector('[data-data-pagamento]:not([readonly])')?.focus();
     }
 
     function atualizarNumeracaoDosPagamentos() {
@@ -7275,7 +7278,7 @@
           const data = validarDataDoPagamento(grupo.querySelector('[data-data-pagamento]'), minima,
             indice > 0 || Boolean(simulacoesAdicionais.at(-1)?.consolidacaoPG));
           minima = data;
-          const valor = moedaParaNumero(grupo.querySelector('[data-valor-pagamento]').value);
+          const valor = grupo.valorFixoPagamento ?? moedaParaNumero(grupo.querySelector('[data-valor-pagamento]').value);
           if (!(valor > 0)) throw new Error('Informe um valor de pagamento maior que zero.');
           const usarMemoria = grupo.querySelector('input[type=radio]:checked').value === 'memoria';
           if (usarMemoria && grupo.memoria?.dados.dataConsolidacao !== data) {
@@ -7283,7 +7286,6 @@
           }
           if (usarMemoria) grupo.leitoresTaxas.forEach(ler => ler());
           const registrosDaRelacao = grupo.registrosDaRelacao || [];
-          validarValorImportado(valor, registrosDaRelacao);
           return {data, valor, registrosDaRelacao, memoria: usarMemoria ? grupo.memoria : null};
         } catch (erro) {
           throw new Error(`Pagamento ${indice + 1}. ${erro.message}`);
@@ -7963,7 +7965,7 @@
     }
 
     function htmlDataConsolidacaoAtualizacao(dados, indice) {
-      if (dados.consolidacaoPG && dados.pagamento && Number.isInteger(indice)) {
+      if (dados.consolidacaoPG && dados.pagamento && !dados.pagamento.registrosDaRelacao?.length && Number.isInteger(indice)) {
         const {prefixo, valor, excedente} = partesDataConsolidacaoComPagamento(dados);
         return `<div class="data-pagamento-consolidacao">
           <span>${escapeHtml(prefixo)}</span>
@@ -9061,13 +9063,16 @@
       const indice = Number(input.dataset.editarValorPagamento);
       const atual = simulacoesAdicionais[indice];
       if (!atual?.pagamento) return;
+      if (atual.pagamento.registrosDaRelacao?.length) {
+        input.value = numeroParaMoeda(atual.pagamento.valor);
+        return;
+      }
       const valor = moedaParaNumero(input.value);
       if (valor === atual.pagamento.valor) {
         input.value = numeroParaMoeda(valor);
         return;
       }
       try {
-        validarValorImportado(valor, atual.pagamento.registrosDaRelacao);
         const origem = obterConsolidacaoVigenteParaPagamento(indice);
         const consolidado = valorNumeroLinha(origem, '(=)Valor Consolidado');
         let autorizado = atual.pagamento.excedenteAutorizado && valor <= atual.pagamento.valor;
