@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_119 -->
+  <!-- Versão: simulador_consolidacao_debito_v_121 -->
 
   <style>
     :root {
@@ -1098,6 +1098,10 @@
       border-bottom:1px solid #e1e8e3; cursor:pointer; overflow-wrap:anywhere;
     }
     .lista-selecao-pdf label:last-child { border-bottom:0; }
+    .opcao-resumo-pdf:not([hidden]) {
+      display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:13px;
+      border-top:1px solid #e1e8e3; cursor:pointer;
+    }
     .rodape-selecao-pdf { display:flex; gap:8px; justify-content:flex-end; padding:10px 12px; }
     .btn-lancar-pagamento { white-space: nowrap; }
     .modal-lancamento-pagamento {
@@ -2103,6 +2107,9 @@
       <button type="button" class="btn" id="btnFecharSelecaoPdfConsolidado" aria-label="Fechar seleção">×</button>
     </div>
     <div class="lista-selecao-pdf" id="listaSelecaoPdfConsolidado"></div>
+    <label class="opcao-resumo-pdf" id="opcaoResumoPdfConsolidado" hidden>
+      <input type="checkbox" id="exibirResumoPdfConsolidado"> Exibir resumo dos pagamentos
+    </label>
     <div class="rodape-selecao-pdf">
       <button type="button" class="btn" id="btnCancelarSelecaoPdfConsolidado">Cancelar</button>
       <button type="button" class="btn btn-primary" id="btnConfirmarSelecaoPdfConsolidado">Gerar PDF</button>
@@ -6443,18 +6450,16 @@
     }
 
     function partesDataConsolidacaoComPagamento(dados) {
+      if (!dados?.consolidacaoPG || !dados.pagamento || dados._etapaPagamento?.antes) return null;
       return {
         prefixo: `${dados.dataConsolidacao}, após o ingresso no valor de R$`,
-        valor: numeroParaMoeda(dados.pagamento.valor),
-        excedente: dados.pagamento.valorExcedente > 0
-          ? ` (excedente de R$ ${numeroParaMoeda(dados.pagamento.valorExcedente)})` : ''
+        valor: numeroParaMoeda(dados.pagamento.valor)
       };
     }
 
     function textoDataConsolidacaoComPagamento(dados) {
-      if (!dados?.consolidacaoPG || !dados?.pagamento) return String(dados?.dataConsolidacao || '');
-      const {prefixo, valor, excedente} = partesDataConsolidacaoComPagamento(dados);
-      return `${prefixo} ${valor}${excedente}`;
+      const ingresso = partesDataConsolidacaoComPagamento(dados);
+      return ingresso ? `${ingresso.prefixo} ${ingresso.valor}` : String(dados?.dataConsolidacao || '');
     }
 
     function registrarMetadadosPagamento(dados, data, valor, consolidadoAnterior, amortizadoReal, excedenteAutorizado, origem) {
@@ -7933,20 +7938,20 @@
     }
 
     function htmlDataConsolidacaoAtualizacao(dados, indice) {
-      if (dados.consolidacaoPG && dados.pagamento && !dados.pagamento.registrosDaRelacao?.length && Number.isInteger(indice)) {
-        const {prefixo, valor, excedente} = partesDataConsolidacaoComPagamento(dados);
-        return `<div class="data-pagamento-consolidacao">
-          <span>${escapeHtml(prefixo)}</span>
+      const ingresso = partesDataConsolidacaoComPagamento(dados);
+      if (ingresso) {
+        const {prefixo, valor} = ingresso;
+        const editarValor = !dados.pagamento.registrosDaRelacao?.length && Number.isInteger(indice);
+        const valorExibido = editarValor ? `
           <label class="valor-pagamento-editavel" title="Editar valor do pagamento">
             <input type="text" inputmode="numeric" autocomplete="off" aria-label="Valor do pagamento"
               data-editar-valor-pagamento="${indice}" value="${escapeHtml(valor)}">
             <span aria-hidden="true">✎</span>
-          </label>
-          ${excedente ? `<span>${escapeHtml(excedente.trim())}</span>` : ''}
-        </div>`;
+          </label>` : `<span>${escapeHtml(valor)}</span>`;
+        return `<div class="data-pagamento-consolidacao"><span>${escapeHtml(prefixo)}</span>${valorExibido}</div>`;
       }
       if (dados.consolidacaoPG || dados._etapaPagamento?.antes || indice === null) {
-        return `<input class="campo-simulado-nao-editavel campo-data" style="width:100%;" value="${escapeHtml(textoDataConsolidacaoComPagamento(dados))}" readonly>`;
+        return `<input class="campo-simulado-nao-editavel campo-data" style="width:100%;" value="${escapeHtml(dados.dataConsolidacao || '')}" readonly>`;
       }
       return `<input class="campo-data-consolidacao-editavel campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Data da consolidação ${indice + 2}" data-data-consolidacao-atualizacao="1" data-atualizacao="${indice}" value="${escapeHtml(dados.dataConsolidacao || '')}">`;
     }
@@ -9342,8 +9347,13 @@
       const painel = document.getElementById('painelSelecaoPdfConsolidado');
       const lista = document.getElementById('listaSelecaoPdfConsolidado');
       const simulacoes = structuredClone(obterTodasSimulacoesPdf());
+      const resumoPagamentos = obterResumoPagamentos();
+      const exibirResumo = document.getElementById('exibirResumoPdfConsolidado');
+      document.getElementById('opcaoResumoPdfConsolidado').hidden = !resumoPagamentos.length;
+      exibirResumo.checked = resumoPagamentos.length > 0 && exibirResumoPagamentos;
       const estado = {
-        painel, simulacoes, focoAnterior: document.activeElement, controlesBloqueados: new Set()
+        painel, simulacoes, resumoPagamentos, exibirResumo,
+        focoAnterior: document.activeElement, controlesBloqueados: new Set()
       };
       const bloquearControles = () => {
         for (const controle of document.querySelectorAll('button:enabled, input:enabled, select:enabled, textarea:enabled')) {
@@ -9388,7 +9398,7 @@
       const indices = [...estado.painel.querySelectorAll('.lista-selecao-pdf input:checked')].map(input => Number(input.value));
       if (!indices.length) return;
       const simulacoes = prepararSimulacoesSelecionadasPdf(
-        estado.simulacoes, indices, exibirResumoPagamentos ? obterResumoPagamentos() : null
+        estado.simulacoes, indices, estado.exibirResumo.checked ? estado.resumoPagamentos : null
       );
       fecharSelecaoPdfConsolidado();
       try {
