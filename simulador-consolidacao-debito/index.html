@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_122 -->
+  <!-- Versão: simulador_consolidacao_debito_v_123 -->
 
   <style>
     :root {
@@ -7092,6 +7092,7 @@
         grupo.registrosDaRelacao = [...(grupo.registrosDaRelacao || []), ...registros];
         grupo.valorFixoPagamento = roundMoneyValue(valorAnterior + somarValoresPagamento(registros));
         entrada.value = data;
+        atualizarModoIndicesPagamento(grupo, dadosPagamentoModal.data);
         quantia.value = numeroParaMoeda(grupo.valorFixoPagamento);
         for (const campo of [entrada, quantia]) {
           campo.readOnly = true;
@@ -7147,6 +7148,32 @@
       (seguinte || anterior)?.querySelector('[data-excluir-grupo-pagamento]').focus({preventScroll:true});
     }
 
+    function atualizarModoIndicesPagamento(grupo, dataConsolidacao) {
+      const data = grupo.querySelector('[data-data-pagamento]').value;
+      const mesmaData = data === dataConsolidacao;
+      grupo.querySelector('[data-indices-consolidacao]').hidden = !mesmaData;
+      for (const radio of grupo.querySelectorAll('input[name^="indicesPagamento"]')) {
+        radio.disabled = mesmaData;
+        radio.closest('label').hidden = mesmaData;
+      }
+
+      const usarMemoria = !mesmaData && grupo.querySelector('input[value="memoria"]').checked;
+      grupo.querySelector('[data-anexar-pagamento]').disabled = !usarMemoria;
+      grupo.querySelector('[data-painel-memoria-pagamento]').hidden = !usarMemoria;
+      grupo.querySelector('.taxas-pagamento').hidden = !usarMemoria || !grupo.memoria;
+      const status = grupo.querySelector('[role=status]');
+      if (mesmaData && grupo.leitura) {
+        grupo.leitura = null;
+        status.textContent = '';
+        status.classList.remove('ok');
+      }
+      if (grupo.memoria) {
+        const confere = grupo.memoria.dados.dataConsolidacao === data;
+        status.textContent = confere ? 'CARREGADO' : 'DATA DIFERENTE DA MEMÓRIA';
+        status.classList.toggle('ok', confere);
+      }
+    }
+
     function adicionarGrupoPagamento(focar = true) {
       const estado = dadosPagamentoModal;
       const lista = document.getElementById('gruposPagamento');
@@ -7165,6 +7192,7 @@
         </label>
         </div>
         <div class="modos-grupo-pagamento">
+          <label data-indices-consolidacao hidden><input type="radio" checked disabled> Usar índices da consolidação em tela</label>
           <label><input type="radio" name="indicesPagamento${grupoId}" value="automatico" checked> Calcular índices automaticamente</label>
           <label><input type="radio" name="indicesPagamento${grupoId}" value="memoria"> Usar índices de nova memória de cálculo</label>
         </div>
@@ -7177,13 +7205,14 @@
       const data = grupo.querySelector('[data-data-pagamento]');
       data.value = numero === 1 ? estado.data : '';
       prepararEdicaoParcialData(data);
+      const atualizarModo = () => atualizarModoIndicesPagamento(grupo, estado.data);
       data.addEventListener('input', () => {
         maskDateDdMmYyyyRealtime(data);
-        if (grupo.memoria) {
-          const confere = grupo.memoria.dados.dataConsolidacao === data.value;
-          status.textContent = confere ? 'CARREGADO' : 'DATA DIFERENTE DA MEMÓRIA';
-          status.classList.toggle('ok', confere);
-        }
+        atualizarModo();
+      });
+      data.addEventListener('blur', () => {
+        if (/^\d{2}\/\d{2}\/\d{2}$/.test(data.value)) ensureInputDate(data, () => {});
+        atualizarModo();
       });
       const valor = grupo.querySelector('[data-valor-pagamento]');
       valor.addEventListener('input', () => { valor.value = formatMoneyDigitsString(valor.value.replace(/\D/g, '')); });
@@ -7192,15 +7221,11 @@
       const status = grupo.querySelector('[role=status]');
       const taxas = grupo.querySelector('.taxas-pagamento');
       grupo.addEventListener('change', event => {
-        if (event.target.type !== 'radio') return;
-        const usarMemoria = event.target.value === 'memoria';
-        carregar.disabled = !usarMemoria;
-        grupo.querySelector('[data-painel-memoria-pagamento]').hidden = !usarMemoria;
-        taxas.hidden = !usarMemoria || !grupo.memoria;
+        if (event.target.type === 'radio') atualizarModo();
       });
       carregar.addEventListener('click', () => { arquivo.value = ''; arquivo.click(); });
       arquivo.addEventListener('change', async () => {
-        if (!arquivo.files[0]) return;
+        if (!arquivo.files[0] || carregar.disabled) return;
         grupo.memoria = null;
         taxas.hidden = true;
         status.textContent = 'CARREGANDO...';
@@ -7226,8 +7251,11 @@
           status.textContent = 'FALHA NO CARREGAMENTO';
           status.classList.remove('ok');
           document.getElementById('erroLancamentoPagamento').textContent = normalizarMensagemErro(erro, 'Não foi possível ler a memória.');
+        } finally {
+          if (grupo.leitura === leitura) grupo.leitura = null;
         }
       });
+      atualizarModo();
       atualizarNumeracaoDosPagamentos();
       if (focar) data.focus();
       return grupo;
@@ -7255,7 +7283,7 @@
           minima = data;
           const valor = grupo.valorFixoPagamento ?? moedaParaNumero(grupo.querySelector('[data-valor-pagamento]').value);
           if (!(valor > 0)) throw new Error('Informe um valor de pagamento maior que zero.');
-          const usarMemoria = grupo.querySelector('input[type=radio]:checked').value === 'memoria';
+          const usarMemoria = data !== estado.data && grupo.querySelector('input[value="memoria"]').checked;
           if (usarMemoria && grupo.memoria?.dados.dataConsolidacao !== data) {
             throw new Error('Carregue uma memória com data de consolidação igual à data do pagamento.');
           }
