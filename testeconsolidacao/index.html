@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_111 -->
+  <!-- Versão: simulador_consolidacao_debito_v_116 -->
 
   <style>
     :root {
@@ -607,6 +607,10 @@
       margin: 0 12px;
     }
 
+    .controles-consolidacoes {
+      padding: 8px 12px;
+    }
+
     .painel-upload-memoria {
       padding: 12px;
       background: #ffffff;
@@ -1064,6 +1068,29 @@
 
 
     /* Lançamento de pagamentos: janela modal bloqueante e centrada. */
+    .selecao-pdf-consolidacoes {
+      position:fixed; top:clamp(12px, 14vh, 118px); right:clamp(12px, 4vw, 54px); z-index:95000;
+      display:flex; flex-direction:column; width:min(440px, calc(100vw - 24px));
+      max-height:min(460px, calc(100dvh - 24px)); background:#fff;
+      border:1px solid #b9cfc2; border-radius:8px; overflow:hidden;
+      box-shadow:0 8px 28px rgba(0,0,0,.22);
+    }
+    .selecao-pdf-consolidacoes[hidden] { display:none; }
+    .cabecalho-selecao-pdf {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      padding:8px 10px 8px 14px; background:#1f6f54; color:#fff;
+      cursor:move; touch-action:none; user-select:none;
+    }
+    .cabecalho-selecao-pdf h2 { margin:0; font-size:15px; color:inherit; }
+    .cabecalho-selecao-pdf h2:focus-visible { outline:2px solid currentColor; }
+    .cabecalho-selecao-pdf .btn { min-width:28px; padding:2px 6px; }
+    .lista-selecao-pdf { overflow:auto; padding:4px 12px; }
+    .lista-selecao-pdf label {
+      display:flex; align-items:center; gap:8px; padding:8px 0; font-size:13px;
+      border-bottom:1px solid #e1e8e3; cursor:pointer; overflow-wrap:anywhere;
+    }
+    .lista-selecao-pdf label:last-child { border-bottom:0; }
+    .rodape-selecao-pdf { display:flex; gap:8px; justify-content:flex-end; padding:10px 12px; }
     .btn-lancar-pagamento { white-space: nowrap; }
     .modal-lancamento-pagamento {
       position: fixed; inset: 0; z-index: 100000;
@@ -1104,30 +1131,34 @@
     }
     .opcoes-exibicao-pagamento label input[type="radio"] { margin:0; flex:none; }
     .linha-data-exibicao #dataFinalPagamentos { flex:none; }
-    .resumo-pagamentos { margin:0 0 12px; }
+    .linha-data-exibicao .recomendacao-exibicao { color:#36564a; font-size:12px; }
+    .resumo-pagamentos { margin:12px 0; }
+    .barra-resumo-pagamentos {
+      display:flex; align-items:center; gap:8px; padding:8px 12px;
+      background:#e7f0eb; color:#174835; border:1px solid #b9cfc2;
+      border-radius:5px; font-weight:bold; cursor:pointer;
+    }
     .resumo-pagamentos table { width:100%; border-collapse:collapse; font-size:12px; }
     .resumo-pagamentos caption { background:#ddd; padding:5px; font-weight:bold; }
     .resumo-pagamentos th, .resumo-pagamentos td { border:1px solid #777; padding:4px 6px; white-space:nowrap; }
-    .resumo-pagamentos td:nth-child(n+3), .resumo-pagamentos tfoot { text-align:right; }
-    .resumo-pagamentos td:nth-child(2) { text-align:center; }
+    .resumo-pagamentos th, .resumo-pagamentos td { text-align:center; }
+    .resumo-pagamentos tfoot th[scope="row"] { text-align:right; }
     .resumo-pagamentos .rolagem-resumo-pagamentos { overflow-x:auto; margin-top:5px; }
     .aviso-data-pagamentos { margin:0 0 12px; font-size:13px; color:#1f4e79; }
-    .grupo-pagamento { margin:0 0 10px; padding:10px; border:1px solid #cedbd3; border-radius:5px; min-width:0; }
+    .grupo-pagamento { position:relative; margin:0 0 10px; padding:10px; border:1px solid #cedbd3; border-radius:5px; min-width:0; }
     .grupo-pagamento legend { font-weight:bold; font-size:13px; }
+    .excluir-grupo-pagamento {
+      position:absolute; top:-10px; right:10px; width:25px; height:25px; padding:0;
+      border:1px solid #c9d2d0; border-radius:4px;
+      background:#fff; color:#8b2222; font-size:18px; line-height:1; cursor:pointer;
+    }
+    .excluir-grupo-pagamento:hover { background:#f9e9e9; }
     .grupo-pagamento .campo-valor-pagamento { display:block; margin-top:4px; }
     .grupo-pagamento .campo-data { width:145px; text-align:center; }
     .campos-principais-pagamento { display:grid; grid-template-columns: minmax(130px, 155px) minmax(135px, 1fr); gap:12px; }
     .campos-principais-pagamento .campo-data { width:100%; }
-    .importar-relacao-pagamentos { margin-bottom:12px; }
+    .importar-relacao-pagamentos { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
     .importar-relacao-pagamentos > .btn { max-width:100%; white-space:normal; }
-    #btnCarregarRelacaoPagamentos:not(:disabled) {
-      outline:2px dotted #1b5e9c;
-      outline-offset:-4px;
-    }
-    #btnCarregarRelacaoPagamentos:focus-visible {
-      box-shadow:0 0 0 2px #1b5e9c;
-    }
-    #painelRelacaoPagamentos { margin-top:8px; }
     #listaRelacaoPagamentos { max-height:42vh; overflow:auto; margin-top:10px; font-size:13px; }
     #listaRelacaoPagamentos label { display:flex; align-items:center; gap:8px; padding:7px; border-bottom:1px solid #e1e8e3; cursor:pointer; }
     @media(max-width:400px) { .campos-principais-pagamento { grid-template-columns:1fr; gap:4px; } }
@@ -1172,10 +1203,38 @@
       outline:2px solid #1b5e9c;
       outline-offset:1px;
     }
-    .linha-tempo-pagamentos { flex:none; display:flex; align-items:center; gap:6px; padding:4px 16px; overflow-x:auto; background:#f3f8f5; border-bottom:1px solid #cedbd3; }
-    .linha-tempo-pagamentos button { flex:none; white-space:nowrap; padding:4px 9px; border:1px solid transparent; border-radius:14px; background:transparent; color:#245042; font-size:11px; cursor:pointer; transition:background .18s,color .18s; }
-    .linha-tempo-pagamentos button[aria-current="step"] { background:#1f6f54; color:#fff; }
-    .linha-tempo-pagamentos button:focus-visible { outline:2px solid #1f6f54; outline-offset:1px; }
+    .linha-tempo-pagamentos {
+      flex:none; display:flex; align-items:stretch; padding:4px 16px;
+      overflow-x:auto; background:#f3f8f5; border-bottom:1px solid #cedbd3;
+    }
+    .linha-tempo-pagamentos button {
+      position:relative; flex:none; min-width:86px; padding:16px 12px 3px;
+      border:0; border-radius:4px; background:transparent;
+      color:#245042; font-size:11px; text-align:center; white-space:nowrap; cursor:pointer;
+    }
+    .linha-tempo-pagamentos button::before,
+    .linha-tempo-pagamentos button::after { content:""; position:absolute; pointer-events:none; }
+    .linha-tempo-pagamentos button::before {
+      inset:7px 0 auto; height:2px; background:#b9d2c4;
+    }
+    .linha-tempo-pagamentos button:first-child::before { left:50%; }
+    .linha-tempo-pagamentos button:last-child::before { right:50%; }
+    .linha-tempo-pagamentos button::after {
+      top:8px; left:50%; width:8px; height:8px; box-sizing:border-box;
+      border:2px solid #527b69; border-radius:50%; background:#f3f8f5;
+      transform:translate(-50%, -50%); transition:background .18s, box-shadow .18s;
+    }
+    .linha-tempo-pagamentos button.etapa-percorrida::before { background:#478268; }
+    .linha-tempo-pagamentos button.etapa-percorrida::after { background:#478268; }
+    .linha-tempo-pagamentos button[aria-current="step"] { font-weight:bold; color:#134d37; }
+    .linha-tempo-pagamentos button[aria-current="step"]::after {
+      background:#1f6f54; border-color:#1f6f54; box-shadow:0 0 0 3px #bedccb;
+    }
+    .linha-tempo-pagamentos button:hover { background:#e5f0ea; }
+    .linha-tempo-pagamentos button:focus-visible { outline:2px solid #1f6f54; outline-offset:-2px; }
+    @media (prefers-reduced-motion: reduce) {
+      .linha-tempo-pagamentos button::after { transition:none; }
+    }
     @media print { .linha-tempo-pagamentos { display:none; } }
 
     .modal-progresso-pdf {
@@ -1623,14 +1682,9 @@
         </div>
       </div>
       <div class="separador-tipo-tabela no-print" aria-hidden="true"></div>
-      <div class="painel-upload-memoria no-print" id="painelUploadMemoria" style="display:none;">
-        <div class="btnbar">
-          <button type="button" class="btn" id="btnCarregarMemoriaPDF">Carregar memória de cálculo para preenchimento automático (PDF)</button>
-          <input type="file" id="inputMemoriaCalculoPDF" accept="application/pdf,.pdf" style="display:none;">
-          <div class="upload-status" id="statusMemoriaPDF" aria-live="polite"></div>
-          <button type="button" class="btn btn-reprocessar" id="btnReprocessarCalculos">Reprocessar Cálculos 🔁</button>
-        </div>
-        <div id="indicadorModoAutomaticoPrincipal" class="indicador-modo-automatico" style="display:none;">Modo automático</div>
+      <div class="btnbar controles-consolidacoes no-print">
+        <button type="button" class="btn" data-exibir-consolidacoes="todas" disabled>Mostrar todas consolidações🔽</button>
+        <button type="button" class="btn" data-exibir-consolidacoes="nenhuma" disabled>Recolher todas as consolidações🔼</button>
       </div>
       <div id="modalProgressoPDF" class="modal-progresso-pdf" aria-hidden="true">
         <div class="caixa-progresso-pdf" role="dialog" aria-modal="true" aria-labelledby="tituloProgressoPDF">
@@ -1671,11 +1725,8 @@
             <p id="avisoDataPagamentos" class="aviso-data-pagamentos"></p>
             <div class="importar-relacao-pagamentos">
               <button type="button" class="btn" id="btnExibirRelacaoPagamentos">Inserir pagamentos a partir de uma relação de pagamentos (PDF)</button>
-              <div class="btnbar" id="painelRelacaoPagamentos" hidden>
-                <button type="button" class="btn" id="btnCarregarRelacaoPagamentos">Carregar relação de pagamentos</button>
-                <span id="statusRelacaoPagamentos" class="upload-status" role="status"></span>
-                <input id="arquivoRelacaoPagamentos" type="file" accept=".pdf,application/pdf" hidden>
-              </div>
+              <span id="statusRelacaoPagamentos" class="upload-status" role="status"></span>
+              <input id="arquivoRelacaoPagamentos" type="file" accept=".pdf,application/pdf" hidden>
             </div>
             <div id="gruposPagamento"></div>
           </div>
@@ -1694,6 +1745,7 @@
             <div id="opcaoPagamentoFinal" class="linha-data-exibicao">
               <label><input type="radio" name="exibicaoPagamentos" value="final"> Mostrar apenas a consolidação em</label>
               <input class="campo-data" id="dataFinalPagamentos" type="text" inputmode="numeric" maxlength="10" aria-label="Data da consolidação final">
+              <span class="recomendacao-exibicao">(recomendado)</span>
             </div>
             <label><input type="radio" name="exibicaoPagamentos" value="apos"> <span>Mostrar consolidações após cada pagamento</span></label>
             <label><input type="radio" name="exibicaoPagamentos" value="ambas"> <span>Mostrar consolidações antes e após cada pagamento</span></label>
@@ -1733,7 +1785,17 @@
           <span aria-hidden="true"></span><span>Consolidação 01</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
         </button>
         <div id="corpoConsolidacaoPrincipalSimples" class="corpo-consolidacao-retratil">
-          <div data-resumo-pagamentos></div>
+          <div id="areaUploadPrincipalSimples">
+            <div class="painel-upload-memoria painel-upload-atualizacao no-print" id="painelUploadMemoria">
+              <div class="btnbar">
+                <button type="button" class="btn" id="btnCarregarMemoriaPDF">Carregar memória de cálculo para preenchimento automático (PDF)</button>
+                <input type="file" id="inputMemoriaCalculoPDF" accept="application/pdf,.pdf" style="display:none;">
+                <div class="upload-status" id="statusMemoriaPDF" aria-live="polite"></div>
+                <button type="button" class="btn btn-reprocessar" id="btnReprocessarCalculos">Reprocessar Cálculos 🔁</button>
+              </div>
+              <div id="indicadorModoAutomaticoPrincipal" class="indicador-modo-automatico" style="display:none;">Modo automático</div>
+            </div>
+          </div>
         <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito">
           <colgroup>
             <col class="col-descricao" />
@@ -1902,18 +1964,20 @@
           <button type="button" class="btn" id="btnRemoverAtualizacaoSimples">Remover atualização</button>
           <button type="button" class="btn btn-primary" id="btnGerarPdfConsolidadoSimples">Gerar PDF consolidado (todas as simulações)</button>
         </div>
+        <div class="resumo-pagamentos" id="resumoPagamentosSimples" data-resumo-pagamentos hidden></div>
 
 
       </div>
 
 
       <div class="conteudo-ferramenta" id="areaTcfaAcumulado" style="display:none;">
-        <div id="mensagemTcfaAcumulado" class="mensagem-acumulado">Carregue a memória de cálculo para o preenchimento automático.</div>
-        <div id="conteudoTcfaAcumulado" style="display:none;">
           <button type="button" class="subtitulo-atualizacao botao-consolidacao-retratil" data-cabecalho-consolidacao="principal-acumulado" aria-controls="corpoConsolidacaoPrincipalAcumulado" aria-expanded="true">
             <span aria-hidden="true"></span><span>Consolidação 01</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
           </button>
           <div id="corpoConsolidacaoPrincipalAcumulado" class="corpo-consolidacao-retratil">
+          <div id="areaUploadPrincipalAcumulado"></div>
+          <div id="mensagemTcfaAcumulado" class="mensagem-acumulado">Carregue a memória de cálculo para o preenchimento automático.</div>
+          <div id="conteudoTcfaAcumulado" style="display:none;">
           <div class="subtitulo-tabela" id="tituloComposicaoAcumulado">Composição do débito</div>
           <div class="tabela-wrapper">
             <table class="tabela-composicao-acumulado" aria-label="Composição do débito acumulado">
@@ -1985,7 +2049,6 @@
             </table>
           </div>
 
-          <div data-resumo-pagamentos></div>
           <div class="subtitulo-tabela">Consolidação do débito</div>
           <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito acumulado">
             <colgroup>
@@ -2001,18 +2064,31 @@
           </div>
           </div>
 
+          </div>
           <div id="areaAtualizacoesAcumulado" class="area-atualizacoes"></div>
 
-          <div class="acoes-atualizacao no-print" id="acoesAtualizacaoAcumulado">
+          <div class="acoes-atualizacao no-print" id="acoesAtualizacaoAcumulado" style="display:none;">
             <button type="button" class="btn btn-lancar-pagamento" id="btnLancarPagamentoAcumulado">Simular entrada de pagamento</button>
           <button type="button" class="btn" id="btnAdicionarAtualizacaoAcumulado">Adicionar atualização</button>
             <button type="button" class="btn" id="btnRemoverAtualizacaoAcumulado">Remover atualização</button>
             <button type="button" class="btn btn-primary" id="btnGerarPdfConsolidadoAcumulado">Gerar PDF consolidado (todas as simulações)</button>
           </div>
-        </div>
+          <div class="resumo-pagamentos" id="resumoPagamentosAcumulado" data-resumo-pagamentos hidden></div>
       </div>
     </section>
   </main>
+  <div id="painelSelecaoPdfConsolidado" class="selecao-pdf-consolidacoes no-print" role="dialog"
+       aria-labelledby="tituloSelecaoPdfConsolidado" hidden>
+    <div class="cabecalho-selecao-pdf" id="cabecalhoSelecaoPdfConsolidado">
+      <h2 id="tituloSelecaoPdfConsolidado" tabindex="0">Selecionar consolidações para o PDF</h2>
+      <button type="button" class="btn" id="btnFecharSelecaoPdfConsolidado" aria-label="Fechar seleção">×</button>
+    </div>
+    <div class="lista-selecao-pdf" id="listaSelecaoPdfConsolidado"></div>
+    <div class="rodape-selecao-pdf">
+      <button type="button" class="btn" id="btnCancelarSelecaoPdfConsolidado">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btnConfirmarSelecaoPdfConsolidado">Gerar PDF</button>
+    </div>
+  </div>
 
   <footer class="rodape">
     CALC-IBAMA · SECAT/CCOB
@@ -2302,7 +2378,7 @@
     let destinoEnterDuranteBlur = null;
     let confirmacaoConsolidacaoAberta = false;
 
-    function pedirConfirmacaoConsolidacao(mensagem) {
+    function pedirConfirmacaoConsolidacao(mensagem, titulo = 'Confirmação de alteração') {
       return new Promise(resolve => {
         const modal = document.getElementById('modalConfirmacaoConsolidacao');
         const msg = document.getElementById('mensagemConfirmacaoConsolidacao');
@@ -2313,6 +2389,7 @@
         confirmacaoConsolidacaoAberta = true;
         const focoAntes = document.activeElement;
         const destinoEnter = destinoEnterDuranteBlur;
+        document.getElementById('tituloConfirmacaoConsolidacao').textContent = titulo;
         msg.textContent = mensagem;
         const encerrar = aceito => {
           modal.classList.remove('ativo');
@@ -2393,7 +2470,11 @@
           if (!antigo) break;
           try {
             const atualizado = await criarAtualizacaoReprocessadaConformeModo(antigo, i);
-            if (!atualizado) throw new Error('Não foi possível recalcular esta consolidação.');
+            if (!atualizado) {
+              marcarAtualizacoesPosterioresParaReprocessar(i - 1);
+              renderizarAtualizacoes();
+              return false;
+            }
             atualizado.tituloSecao = antigo.tituloSecao || `Consolidação ${String(i + 2).padStart(2, '0')}`;
             atualizado.reprocessamentoPendente = false;
             atualizado.reprocessamentoOrigemIndice = null;
@@ -2632,6 +2713,8 @@
       if (corpoConsolidacao) corpoConsolidacao.innerHTML = '';
       if (msgAcumulado) msgAcumulado.style.display = 'block';
       if (conteudoAcumulado) conteudoAcumulado.style.display = 'none';
+      const acoesAcumulado = document.getElementById('acoesAtualizacaoAcumulado');
+      if (acoesAcumulado) acoesAcumulado.style.display = 'none';
       atualizarIndicadorModoAutomaticoPrincipal();
     }
 
@@ -2660,12 +2743,15 @@
       const msgAcumulado = document.getElementById('mensagemTcfaAcumulado');
       const conteudoAcumulado = document.getElementById('conteudoTcfaAcumulado');
       const painelUpload = document.getElementById('painelUploadMemoria');
-
-      if (painelUpload) painelUpload.style.display = tipoDebitoAtual ? 'block' : 'none';
+      const areaUpload = document.getElementById(tipoDebitoAtual === 'TCFA_ACUMULADO'
+        ? 'areaUploadPrincipalAcumulado' : 'areaUploadPrincipalSimples');
+      if (painelUpload && areaUpload && painelUpload.parentElement !== areaUpload) areaUpload.append(painelUpload);
       if (areaSimples) areaSimples.style.display = (tipoDebitoAtual === 'AI' || tipoDebitoAtual === 'TCFA_SIMPLES') ? 'block' : 'none';
       if (areaAcumulado) areaAcumulado.style.display = tipoDebitoAtual === 'TCFA_ACUMULADO' ? 'block' : 'none';
       if (msgAcumulado) msgAcumulado.style.display = tipoDebitoAtual === 'TCFA_ACUMULADO' ? 'block' : 'none';
       if (conteudoAcumulado) conteudoAcumulado.style.display = 'none';
+      const acoesAcumulado = document.getElementById('acoesAtualizacaoAcumulado');
+      if (acoesAcumulado) acoesAcumulado.style.display = 'none';
       atualizarIndicadorModoAutomaticoPrincipal();
     }
 
@@ -3909,6 +3995,8 @@
           const conteudo = document.getElementById('conteudoTcfaAcumulado');
           if (msg) msg.style.display = 'none';
           if (conteudo) conteudo.style.display = 'block';
+          const acoes = document.getElementById('acoesAtualizacaoAcumulado');
+          if (acoes) acoes.style.display = '';
           renderizarTcfaAcumulado();
         } else {
           const dados = parseMemoriaSimples(modelo, tipo);
@@ -6425,7 +6513,7 @@
       const consolidado = valorNumeroLinha(origem, '(=)Valor Consolidado');
       if (!(informado > 0)) throw new Error('Informe um pagamento maior que zero.');
       if (informado > consolidado && !excedenteAutorizado) {
-        throw new Error('O pagamento é superior ao valor consolidado e requer confirmação.');
+        throw new Error('O pagamento excedente não foi autorizado.');
       }
       const valor = Math.min(informado, Math.max(0, consolidado));
       const indicePG = Number.isInteger(indiceDestino) ? indiceDestino : simulacoesAdicionais.length;
@@ -6576,11 +6664,10 @@
         `Apenas pagamentos a partir de ${data} (consolidação em tela) podem ser lançados.`;
       document.getElementById('gruposPagamento').replaceChildren();
       document.getElementById('listaRelacaoPagamentos').replaceChildren();
-      document.getElementById('painelRelacaoPagamentos').hidden = true;
       const statusRelacao = document.getElementById('statusRelacaoPagamentos');
       statusRelacao.textContent = '';
       statusRelacao.classList.remove('ok');
-      document.getElementById('btnCarregarRelacaoPagamentos').disabled = false;
+      document.getElementById('btnExibirRelacaoPagamentos').disabled = false;
       for (let elemento = modal; elemento && elemento !== document.body; elemento = elemento.parentElement) {
         for (const irmao of elemento.parentElement.children) {
           if (irmao === elemento || irmao.inert) continue;
@@ -6596,7 +6683,7 @@
       if (dadosPagamentoModal?.processando) return;
       if (dadosPagamentoModal?.etapa === 'selecaoRelacao') {
         mostrarEtapaPagamento('lancamento');
-        document.getElementById('btnCarregarRelacaoPagamentos').focus();
+        document.getElementById('btnExibirRelacaoPagamentos').focus();
         return;
       }
       for (const elemento of dadosPagamentoModal?.elementosBloqueados || []) elemento.inert = false;
@@ -6608,6 +6695,17 @@
       focoAnteriorPagamento = null;
     }
 
+    function textoPagamentoExcedente(valor, data, consolidado) {
+      return `O pagamento de R$ ${numeroParaMoeda(valor)} em ${data} supera o valor consolidado de R$ ${numeroParaMoeda(consolidado)}.`;
+    }
+
+    function confirmarEdicaoPagamentoExcedente(valor, data, consolidado) {
+      return pedirConfirmacaoConsolidacao(
+        `${textoPagamentoExcedente(valor, data, consolidado)} Deseja manter o pagamento mesmo assim?`,
+        'Pagamento superior ao valor consolidado'
+      );
+    }
+
     async function confirmarPagamentoExcedente(pagamento, consolidado, numero) {
       const estado = dadosPagamentoModal;
       const etapa = estado.etapa;
@@ -6617,8 +6715,7 @@
       const fechar = document.getElementById('btnFecharLancamentoPagamento');
       const fecharJaDesativado = fechar.disabled;
       fechar.disabled = true;
-      const identificacao = `Pagamento ${numero} (${pagamento.data})`;
-      aviso.textContent = `${identificacao}. O pagamento de R$ ${numeroParaMoeda(pagamento.valor)} é superior ao valor consolidado de R$ ${numeroParaMoeda(consolidado)} nessa data. Deseja lançá-lo mesmo assim?`;
+      aviso.textContent = `Pagamento ${numero}. ${textoPagamentoExcedente(pagamento.valor, pagamento.data, consolidado)} Deseja lançá-lo mesmo assim?`;
       manter.textContent = numero > 1 ? 'Gerar até o pagamento anterior' : 'Não lançar';
       mostrarEtapaPagamento('excedente');
       const autorizado = await new Promise(resolve => {
@@ -6798,8 +6895,9 @@
       const arquivo = input.files?.[0];
       if (!arquivo) return;
       const estado = dadosPagamentoModal;
+      if (!estado || estado.etapa !== 'lancamento') return;
       const status = document.getElementById('statusRelacaoPagamentos');
-      const botao = document.getElementById('btnCarregarRelacaoPagamentos');
+      const botao = document.getElementById('btnExibirRelacaoPagamentos');
       const erroCampo = document.getElementById('erroLancamentoPagamento');
       botao.disabled = true;
       estado.carregandoRelacao = true;
@@ -6835,9 +6933,9 @@
     }
 
     const colunasResumoPagamentos = [
-      'Número do pagamento', 'Data do pagamento', 'Valor pago (R$)', 'Multa', 'Juros', 'Selic', 'Encargos', 'Correção monetária', 'Amortização'
+      'Número do pagamento', 'Data do pagamento', 'Valor pago (R$)', 'Correção monetária', 'Multa', 'Juros', 'Selic', 'Encargos', 'Amortização'
     ];
-    const camposMonetariosResumo = ['valor', 'multa', 'juros', 'selic', 'encargos', 'correcaoMonetaria', 'amortizacao'];
+    const camposMonetariosResumo = ['valor', 'correcaoMonetaria', 'multa', 'juros', 'selic', 'encargos', 'amortizacao'];
     const notaRubricasNaoDiscriminadas = 'O traço indica valores não discriminados na memória. O total soma os valores informados.';
 
     function chaveNumeroPagamento(numero) {
@@ -6951,22 +7049,23 @@
     }
 
     function renderizarResumoPagamentos() {
-      document.querySelectorAll('[data-resumo-pagamentos]').forEach(painel => painel.replaceChildren());
-      const ultimo = indiceUltimaConsolidacaoVisivel();
-      const seletor = ultimo >= 0 ? `[data-atualizacao="${ultimo}"]`
-        : getTipoDebitoSelecionado() === 'TCFA_ACUMULADO' ? '#areaTcfaAcumulado' : '#areaTabelaSimples';
-      const painel = document.querySelector(`${seletor} [data-resumo-pagamentos]`);
+      const tipo = getTipoDebitoSelecionado();
+      const registros = tipo ? obterResumoPagamentos() : [];
+      const id = tipo === 'TCFA_ACUMULADO' ? 'resumoPagamentosAcumulado' : 'resumoPagamentosSimples';
+      document.querySelectorAll('[data-resumo-pagamentos]').forEach(painel => {
+        painel.hidden = painel.id !== id || !registros.length;
+        if (painel.hidden) painel.replaceChildren();
+      });
+      if (!registros.length) return;
+      const painel = document.getElementById(id);
       if (!painel) return;
-      const registros = exibirResumoPagamentos ? obterResumoPagamentos() : [];
-      painel.className = 'resumo-pagamentos';
       painel.innerHTML = `
-        <label class="no-print"><input type="checkbox" ${exibirResumoPagamentos ? 'checked' : ''}> Exibir resumo dos pagamentos</label>
+        <label class="barra-resumo-pagamentos no-print"><input type="checkbox" ${exibirResumoPagamentos ? 'checked' : ''}> Exibir resumo dos pagamentos</label>
         ${exibirResumoPagamentos ? `<div class="rolagem-resumo-pagamentos"><table>
           <caption>Resumo dos pagamentos</caption>
           <thead><tr>${colunasResumoPagamentos.map(coluna => `<th scope="col">${coluna}</th>`).join('')}</tr></thead>
-          <tbody>${registros.length ? registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
-            .map(valor => `<td>${escapeHtml(valor)}</td>`).join('')}</tr>`).join('')
-            : '<tr><td colspan="9">Nenhum pagamento registrado.</td></tr>'}</tbody>
+          <tbody>${registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
+            .map(valor => `<td>${escapeHtml(valor)}</td>`).join('')}</tr>`).join('')}</tbody>
           <tfoot><tr><th colspan="2" scope="row">Total</th>${valoresTotaisResumoPagamentos(registros).map(valor =>
             `<td>${valor}</td>`).join('')}</tr></tfoot>
         </table>
@@ -7027,8 +7126,39 @@
 
     function atualizarNumeracaoDosPagamentos() {
       const grupos = document.getElementById('gruposPagamento').children;
-      [...grupos].forEach((grupo, indice) => { grupo.querySelector('legend').textContent = `Pagamento ${indice + 1}`; });
+      [...grupos].forEach((grupo, indice) => {
+        grupo.querySelector('legend').textContent = `Pagamento ${indice + 1}`;
+        grupo.querySelector('[data-excluir-grupo-pagamento]').setAttribute('aria-label', `Excluir pagamento ${indice + 1}`);
+      });
       document.getElementById('btnRemoverPagamento').disabled = grupos.length < 2;
+    }
+
+    function excluirGrupoPagamento(grupo) {
+      const lista = document.getElementById('gruposPagamento');
+      if (!grupo || grupo.parentElement !== lista) return;
+      const seguinte = grupo.nextElementSibling;
+      const anterior = grupo.previousElementSibling;
+      const animar = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const posicoes = animar ? new Map([...lista.children].map(item => [item, item.getBoundingClientRect().top])) : null;
+      grupo.remove();
+      if (!lista.children.length) {
+        adicionarGrupoPagamento();
+        return;
+      }
+      atualizarNumeracaoDosPagamentos();
+      if (posicoes) {
+        for (const item of lista.children) {
+          item.animacaoExclusaoPagamento?.cancel();
+          const deslocamento = posicoes.get(item) - item.getBoundingClientRect().top;
+          if (Math.abs(deslocamento) >= 1 && item.animate) {
+            item.animacaoExclusaoPagamento = item.animate(
+              [{transform: `translateY(${deslocamento}px)`}, {transform: 'translateY(0)'}],
+              {duration: 240, easing: 'ease-out'}
+            );
+          }
+        }
+      }
+      (seguinte || anterior)?.querySelector('[data-excluir-grupo-pagamento]').focus({preventScroll:true});
     }
 
     function adicionarGrupoPagamento(focar = true) {
@@ -7039,6 +7169,7 @@
       const grupo = document.createElement('fieldset');
       grupo.className = 'grupo-pagamento';
       grupo.innerHTML = `<legend>Pagamento ${numero}</legend>
+        <button type="button" class="excluir-grupo-pagamento" data-excluir-grupo-pagamento title="Excluir pagamento">×</button>
         <div class="campos-principais-pagamento">
         <label class="rotulo-valor-pagamento">Data do pagamento
           <input class="campo-valor-pagamento campo-data" data-data-pagamento type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/AAAA">
@@ -7056,6 +7187,7 @@
         <input type="file" accept=".pdf,application/pdf" hidden>
         <div class="taxas-pagamento" hidden></div>`;
       lista.append(grupo);
+      grupo.querySelector('[data-excluir-grupo-pagamento]').addEventListener('click', () => excluirGrupoPagamento(grupo));
       const data = grupo.querySelector('[data-data-pagamento]');
       data.value = numero === 1 ? estado.data : '';
       prepararEdicaoParcialData(data);
@@ -7338,7 +7470,23 @@
       for (const botao of trilha.children) {
         if (Number(botao.dataset.etapaTempo) <= atual) ativo = botao;
       }
-      for (const botao of trilha.children) botao.setAttribute('aria-current', botao === ativo ? 'step' : 'false');
+      const mudou = ativo && ativo.getAttribute('aria-current') !== 'step';
+      let antesDoAtivo = true;
+      for (const botao of trilha.children) {
+        if (botao === ativo) antesDoAtivo = false;
+        botao.classList.toggle('etapa-percorrida', antesDoAtivo);
+        botao.setAttribute('aria-current', botao === ativo ? 'step' : 'false');
+      }
+      if (mudou) {
+        const area = trilha.getBoundingClientRect();
+        const marco = ativo.getBoundingClientRect();
+        if (marco.left < area.left || marco.right > area.right) {
+          trilha.scrollTo({
+            left: trilha.scrollLeft + marco.left - area.left - (area.width - marco.width) / 2,
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+          });
+        }
+      }
     }
 
     async function criarAtualizacaoAutomatica(dataNova, indiceDestino = null, origem = null) {
@@ -8539,7 +8687,14 @@
         if (dadosAtuais._etapaPagamento && dadosAtuais.pagamento.data !== dataVigente) {
           throw new Error('A consolidação anterior deve manter a data programada para o pagamento.');
         }
-        const novo = criarConsolidacaoPagamento(Number(dadosAtuais.pagamento.valor || 0), dataVigente, indice, anterior, dadosAtuais.pagamento.excedenteAutorizado);
+        const valor = Number(dadosAtuais.pagamento.valor || 0);
+        const consolidado = valorNumeroLinha(anterior, '(=)Valor Consolidado');
+        let autorizado = dadosAtuais.pagamento.excedenteAutorizado;
+        if (valor > 0 && valor > consolidado && !autorizado) {
+          autorizado = await confirmarEdicaoPagamentoExcedente(valor, dataVigente, consolidado);
+          if (!autorizado) return null;
+        }
+        const novo = criarConsolidacaoPagamento(valor, dataVigente, indice, anterior, autorizado);
         return reaplicarEdicoesPagamento(novo, dadosAtuais);
       }
       if ((dadosAtuais.statusMemoria || 'vazio') !== 'vazio') {
@@ -8683,6 +8838,7 @@
       try {
         const assinaturaAntes = assinaturaAtualizacao(dadosAtuais);
         const dadosReprocessados = await criarAtualizacaoReprocessadaConformeModo(dadosAtuais, indice);
+        if (!dadosReprocessados) return;
         dadosReprocessados.tituloSecao = dadosAtuais.tituloSecao || `Consolidação ${String(indice + 2).padStart(2, '0')}`;
         dadosReprocessados.reprocessamentoPendente = false;
         dadosReprocessados.reprocessamentoOrigemIndice = null;
@@ -8703,14 +8859,34 @@
         simulacoesAdicionais[indice] = dadosReprocessados;
         marcarAtualizacoesPosterioresParaReprocessar(indice);
         renderizarAtualizacoes();
-        await reprocessarFuturasEmSequencia(indice);
+        if (await reprocessarFuturasEmSequencia(indice) === false) return;
         showToast('Cálculos reprocessados com sucesso.', 'success');
       } catch (erro) {
         showToast(normalizarMensagemErro(erro, 'Não foi possível reprocessar os cálculos.'), 'error');
       }
     }
 
+    function cabecalhosConsolidacoesAtivas() {
+      const tipo = getTipoDebitoSelecionado();
+      if (!tipo) return [];
+      const area = document.getElementById(tipo === 'TCFA_ACUMULADO' ? 'areaTcfaAcumulado' : 'areaTabelaSimples');
+      return [...(area?.querySelectorAll('[data-cabecalho-consolidacao]') || [])];
+    }
+
+    function definirExibicaoDeTodasConsolidacoes(recolher) {
+      const cabecalhos = cabecalhosConsolidacoesAtivas();
+      if (cabecalhos.length < 2) return;
+      for (const cabecalho of cabecalhos) {
+        const chave = cabecalho.dataset.cabecalhoConsolidacao;
+        if (recolher) consolidacoesRecolhidas.add(chave);
+        else consolidacoesRecolhidas.delete(chave);
+      }
+      sincronizarConsolidacoesRetrateis();
+    }
+
     function sincronizarConsolidacoesRetrateis() {
+      const desativar = cabecalhosConsolidacoesAtivas().length < 2;
+      document.querySelectorAll('[data-exibir-consolidacoes]').forEach(botao => { botao.disabled = desativar; });
       document.querySelectorAll('[data-cabecalho-consolidacao]').forEach(botao => {
         const chave = botao.dataset.cabecalhoConsolidacao;
         const recolhido = consolidacoesRecolhidas.has(chave);
@@ -8884,9 +9060,18 @@
       }
       try {
         validarValorImportado(valor, atual.pagamento.registrosDaRelacao);
+        const origem = obterConsolidacaoVigenteParaPagamento(indice);
+        const consolidado = valorNumeroLinha(origem, '(=)Valor Consolidado');
+        let autorizado = atual.pagamento.excedenteAutorizado && valor <= atual.pagamento.valor;
+        if (valor > 0 && valor > consolidado && !autorizado) {
+          autorizado = await confirmarEdicaoPagamentoExcedente(valor, atual.pagamento.data, consolidado);
+          if (!autorizado) {
+            input.value = numeroParaMoeda(atual.pagamento.valor);
+            return;
+          }
+        }
         await executarEdicaoEmConsolidacaoAnterior(indice, true, () => {
-          const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice, undefined,
-            atual.pagamento.excedenteAutorizado && valor <= atual.pagamento.valor);
+          const novo = criarConsolidacaoPagamento(valor, atual.pagamento.data, indice, origem, autorizado);
           const ajustado = reaplicarEdicoesPagamento(novo, atual);
           identificarPagamentoManual(ajustado.pagamento);
           ajustado._etapaPagamento = atual._etapaPagamento;
@@ -8918,7 +9103,6 @@
       const container = tipo === 'TCFA_ACUMULADO' ? containerAcum : containerSimples;
       if (!container) return;
       atualizarLinhaTempoPagamentos();
-      const ultimoIndice = indiceUltimaConsolidacaoVisivel();
       let numeroVisivel = 1;
       container.innerHTML = simulacoesAdicionais.map((dados, idx) => {
         if (dados._etapaPagamento?.oculta) return '';
@@ -8927,7 +9111,7 @@
         return `
         <div class="bloco-atualizacao" data-atualizacao="${idx}">
           <button type="button" class="subtitulo-atualizacao botao-consolidacao-retratil" data-cabecalho-consolidacao="atualizacao-${idx}" aria-controls="corpoConsolidacaoAtualizacao${idx}" aria-expanded="true">
-            <span aria-hidden="true"></span><span>${escapeHtml(`Consolidação ${numero}${dados._etapaPagamento?.antes ? ' · Antes do pagamento' : dados.pagamento ? ' · Após o pagamento' : ''}`)}</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
+            <span aria-hidden="true"></span><span>${escapeHtml(`Consolidação ${numero}${dados._etapaPagamento?.antes ? ' · Antes do pagamento' : ''}`)}</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
           </button>
           <div id="corpoConsolidacaoAtualizacao${idx}" class="corpo-consolidacao-retratil">
           <div class="painel-upload-memoria painel-upload-atualizacao no-print">
@@ -8938,7 +9122,6 @@
             </div>
           </div>
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, editarEtapa ? idx : null) : ''}
-          ${idx === ultimoIndice ? '<div data-resumo-pagamentos></div>' : ''}
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? '<div class="subtitulo-tabela">Consolidação do débito</div>' : ''}
           ${htmlTabelaConsolidacaoDados(dados, idx)}
           <button type="button" class="btn btn-primary btn-pdf-atualizacao" data-pdf-atualizacao="${idx}">Gerar PDF</button>
@@ -9083,16 +9266,37 @@
       await gerarPdfDados({ ...dados, resumoPagamentos, tituloSecao: `Consolidação ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
     }
 
+    let selecaoPdfConsolidado = null;
+
     function obterTodasSimulacoesPdf() {
-      const atual = coletarDadosPdf();
-      atual.tituloSecao = 'Consolidação 01';
-      const simulacoes = [atual, ...simulacoesAdicionais.filter(d => !d._etapaPagamento?.oculta)
-        .map((d, i) => ({...d, tituloSecao: `Consolidação ${String(i + 2).padStart(2, '0')}`}))];
-      if (exibirResumoPagamentos) simulacoes.at(-1).resumoPagamentos = obterResumoPagamentos();
-      return simulacoes;
+      return [coletarDadosPdf(), ...simulacoesAdicionais.filter(dados => !dados._etapaPagamento?.oculta)];
     }
 
-    async function gerarPdfConsolidadoTodasSimulacoes() {
+    function prepararSimulacoesSelecionadasPdf(simulacoes, indices, resumoPagamentos) {
+      const selecionadas = indices.map((indice, posicao) => ({
+        ...simulacoes[indice],
+        tituloSecao: `Consolidação ${String(posicao + 1).padStart(2, '0')}`,
+        _mostrarTituloSecao: true
+      }));
+      if (selecionadas.length) selecionadas.at(-1).resumoPagamentos = resumoPagamentos;
+      return selecionadas;
+    }
+
+    function acaoVisualDuranteSelecaoPdf(elemento) {
+      return elemento.closest?.('[data-cabecalho-consolidacao], [data-exibir-consolidacoes], #linhaTempoPagamentos button, .barra-resumo-pagamentos');
+    }
+
+    function bloquearEdicoesDuranteSelecaoPdf(evento) {
+      const estado = selecaoPdfConsolidado;
+      if (!estado || estado.painel.contains(evento.target) || acaoVisualDuranteSelecaoPdf(evento.target)) return;
+      if (evento.target.closest?.('button, a, input, select, textarea, label, [contenteditable]')) {
+        evento.preventDefault();
+        evento.stopImmediatePropagation();
+      }
+    }
+
+    function abrirSelecaoPdfConsolidado() {
+      if (selecaoPdfConsolidado) return;
       const tipo = getTipoDebitoSelecionado();
       if (!tipo) {
         showToast('Selecione o tipo do débito.', 'error');
@@ -9102,7 +9306,116 @@
         showToast('Carregue a memória de cálculo para o preenchimento automático.', 'error');
         return;
       }
-      await gerarPdfDados({ simulacoes: obterTodasSimulacoesPdf() }, 'consolidacao_debito_consolidado');
+      const painel = document.getElementById('painelSelecaoPdfConsolidado');
+      const lista = document.getElementById('listaSelecaoPdfConsolidado');
+      const simulacoes = structuredClone(obterTodasSimulacoesPdf());
+      const estado = {
+        painel, simulacoes, focoAnterior: document.activeElement, controlesBloqueados: new Set()
+      };
+      const bloquearControles = () => {
+        for (const controle of document.querySelectorAll('button:enabled, input:enabled, select:enabled, textarea:enabled')) {
+          if (painel.contains(controle) || acaoVisualDuranteSelecaoPdf(controle)) continue;
+          controle.disabled = true;
+          estado.controlesBloqueados.add(controle);
+        }
+      };
+      selecaoPdfConsolidado = estado;
+      lista.replaceChildren(...simulacoes.map((dados, indice) => {
+        const rotulo = document.createElement('label');
+        const marcar = document.createElement('input');
+        marcar.type = 'checkbox';
+        marcar.checked = true;
+        marcar.value = String(indice);
+        rotulo.append(marcar, textoDataConsolidacaoComPagamento(dados) || 'Data não informada');
+        return rotulo;
+      }));
+      document.getElementById('btnConfirmarSelecaoPdfConsolidado').disabled = false;
+      painel.hidden = false;
+      const {left, top} = painel.getBoundingClientRect();
+      posicionarSelecaoPdfConsolidado(painel, left, top);
+      lista.querySelector('input')?.focus({preventScroll:true});
+      bloquearControles();
+      estado.observador = new MutationObserver(bloquearControles);
+      estado.observador.observe(document.body, {childList:true, subtree:true});
+    }
+
+    function fecharSelecaoPdfConsolidado() {
+      const estado = selecaoPdfConsolidado;
+      if (!estado) return;
+      selecaoPdfConsolidado = null;
+      estado.observador.disconnect();
+      estado.painel.hidden = true;
+      for (const controle of estado.controlesBloqueados) controle.disabled = false;
+      estado.focoAnterior?.focus({preventScroll:true});
+    }
+
+    async function confirmarSelecaoPdfConsolidado() {
+      const estado = selecaoPdfConsolidado;
+      if (!estado) return;
+      const indices = [...estado.painel.querySelectorAll('.lista-selecao-pdf input:checked')].map(input => Number(input.value));
+      if (!indices.length) return;
+      const simulacoes = prepararSimulacoesSelecionadasPdf(
+        estado.simulacoes, indices, exibirResumoPagamentos ? obterResumoPagamentos() : null
+      );
+      fecharSelecaoPdfConsolidado();
+      try {
+        await gerarPdfDados({simulacoes}, 'consolidacao_debito_consolidado');
+      } catch (erro) {
+        showToast(normalizarMensagemErro(erro, 'Não foi possível gerar o PDF.'), 'error');
+      }
+    }
+
+    function posicionarSelecaoPdfConsolidado(painel, x, y) {
+      const retangulo = painel.getBoundingClientRect();
+      painel.style.left = `${Math.max(0, Math.min(x, window.innerWidth - retangulo.width))}px`;
+      painel.style.top = `${Math.max(0, Math.min(y, window.innerHeight - retangulo.height))}px`;
+      painel.style.right = 'auto';
+    }
+
+    function configurarSelecaoPdfConsolidado() {
+      const painel = document.getElementById('painelSelecaoPdfConsolidado');
+      const lista = document.getElementById('listaSelecaoPdfConsolidado');
+      const cabecalho = document.getElementById('cabecalhoSelecaoPdfConsolidado');
+      const gerar = document.getElementById('btnConfirmarSelecaoPdfConsolidado');
+      let arraste = null;
+      document.getElementById('btnFecharSelecaoPdfConsolidado').addEventListener('click', fecharSelecaoPdfConsolidado);
+      document.getElementById('btnCancelarSelecaoPdfConsolidado').addEventListener('click', fecharSelecaoPdfConsolidado);
+      gerar.addEventListener('click', confirmarSelecaoPdfConsolidado);
+      lista.addEventListener('change', () => { gerar.disabled = !lista.querySelector('input:checked'); });
+      for (const evento of ['click', 'auxclick', 'contextmenu', 'beforeinput', 'drop', 'submit']) {
+        document.addEventListener(evento, bloquearEdicoesDuranteSelecaoPdf, true);
+      }
+      document.addEventListener('keydown', evento => {
+        if (selecaoPdfConsolidado && evento.key === 'Escape') {
+          evento.preventDefault();
+          evento.stopImmediatePropagation();
+          fecharSelecaoPdfConsolidado();
+        }
+      }, true);
+      cabecalho.addEventListener('pointerdown', evento => {
+        if (evento.button !== 0 || evento.target.closest('button')) return;
+        const {left, top} = painel.getBoundingClientRect();
+        arraste = {id:evento.pointerId, x:evento.clientX - left, y:evento.clientY - top};
+        cabecalho.setPointerCapture(evento.pointerId);
+      });
+      cabecalho.addEventListener('pointermove', evento => {
+        if (arraste?.id !== evento.pointerId) return;
+        posicionarSelecaoPdfConsolidado(painel, evento.clientX - arraste.x, evento.clientY - arraste.y);
+      });
+      cabecalho.addEventListener('lostpointercapture', () => { arraste = null; });
+      cabecalho.addEventListener('keydown', evento => {
+        const direcoes = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]};
+        const direcao = direcoes[evento.key];
+        if (!direcao || evento.target !== cabecalho.querySelector('h2')) return;
+        evento.preventDefault();
+        const {left, top} = painel.getBoundingClientRect();
+        posicionarSelecaoPdfConsolidado(painel, left + direcao[0] * 16, top + direcao[1] * 16);
+      });
+      window.addEventListener('resize', () => {
+        if (!selecaoPdfConsolidado) return;
+        const {left,top} = painel.getBoundingClientRect();
+        posicionarSelecaoPdfConsolidado(painel, left, top);
+      });
     }
 
     function criarAsciiBytes(texto) {
@@ -9358,18 +9671,21 @@
       novaPagina();
 
       function desenharResumoPagamentosPdf(registros) {
-        const larguras = [90, 86, 57, 36, 36, 36, 42, 75, tabelaLargura - 458];
+        const larguras = [90, 86, 57, 75, 36, 36, 36, 42, tabelaLargura - 458];
         const alturaResumo = 16;
         const incluirNota = registros.some(item => item.encargos == null || item.correcaoMonetaria == null);
 
         function desenharLinha(valores, cabecalho = false, total = false) {
+          const largurasDaLinha = total ? [larguras[0] + larguras[1], ...larguras.slice(2)] : larguras;
           let x = x0;
           valores.forEach((valor, i) => {
-            celula(x, y, larguras[i], alturaResumo, cabecalho || total ? '0.88' : '0.97', valor, {
-              alinhamento: i === 1 || cabecalho ? 'center' : i >= 2 ? 'right' : 'left',
+            const largura = largurasDaLinha[i];
+            celula(x, y, largura, alturaResumo, cabecalho || total ? '0.88' : '0.97', valor, {
+              alinhamento: total && i === 0 ? 'right' : 'center',
+              tamanho: cabecalho ? 7.5 : 8,
               negrito: cabecalho || total
             });
-            x += larguras[i];
+            x += largura;
           });
           y -= alturaResumo;
         }
@@ -9382,10 +9698,6 @@
 
         garantirEspaco(alturaResumo * 3);
         desenharCabecalho();
-        if (!registros.length) {
-          celula(x0, y, tabelaLargura, alturaResumo, '0.97', 'Nenhum pagamento registrado.');
-          y -= alturaResumo;
-        }
         for (const [indice, item] of registros.entries()) {
           const linhasNecessarias = indice === registros.length - 1 ? (incluirNota ? 3 : 2) : 1;
           if (y - alturaResumo * linhasNecessarias < margemInferior) {
@@ -9398,7 +9710,7 @@
           novaPagina();
           desenharCabecalho();
         }
-        desenharLinha(['Total', '', ...valoresTotaisResumoPagamentos(registros)], false, true);
+        desenharLinha(['Total', ...valoresTotaisResumoPagamentos(registros)], false, true);
         if (incluirNota) {
           addText(notaRubricasNaoDiscriminadas, x0, y - 10, 8);
           y -= alturaResumo;
@@ -9529,7 +9841,6 @@
           y -= 14;
         }
 
-        if (dadosItem.resumoPagamentos) desenharResumoPagamentosPdf(dadosItem.resumoPagamentos);
         if (dadosItem.numeroDebito) {
           garantirEspaco(alturaLinha);
           celula(x0, y, colunas[0], alturaLinha, '0.88', 'Nº do débito:', { negrito: true });
@@ -9640,6 +9951,11 @@
       const listaDadosPdf = Array.isArray(dados.simulacoes) && dados.simulacoes.length ? dados.simulacoes : [dados];
       const mostrarTitulosSecao = Array.isArray(dados.simulacoes) && dados.simulacoes.length > 1;
       listaDadosPdf.forEach((dadosItem, indiceSimulacao) => desenharConsolidacaoPdf(dadosItem, indiceSimulacao, mostrarTitulosSecao));
+      const resumoPagamentos = listaDadosPdf.at(-1).resumoPagamentos;
+      if (resumoPagamentos?.length) {
+        y -= 12;
+        desenharResumoPagamentosPdf(resumoPagamentos);
+      }
 
       const streamPaginas = paginas.map((pagina) => new Uint8Array(pagina));
       const partes = [];
@@ -9791,6 +10107,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      configurarSelecaoPdfConsolidado();
       document.addEventListener('keydown', avancarComEnter);
       document.addEventListener('change', event => {
         if (!event.target.matches('[data-resumo-pagamentos] input[type="checkbox"]')) return;
@@ -9809,6 +10126,8 @@
       document.addEventListener('click', event => {
         const botao = event.target?.closest?.('[data-cabecalho-consolidacao]');
         if (botao) alternarConsolidacaoRetratil(botao);
+        const controle = event.target?.closest?.('[data-exibir-consolidacoes]');
+        if (controle) definirExibicaoDeTodasConsolidacoes(controle.dataset.exibirConsolidacoes === 'nenhuma');
       });
       document.querySelectorAll('.campo-moeda').forEach(bindRealtimeMoneyInput);
       document.querySelectorAll('.campo-percentual').forEach(bindPercentInput);
@@ -9880,12 +10199,8 @@
         const btn = document.getElementById(id);
         if (btn) btn.addEventListener('click', abrirModalLancamentoPagamento);
       });
-      document.getElementById('btnExibirRelacaoPagamentos').addEventListener('click', () => {
-        document.getElementById('painelRelacaoPagamentos').hidden = false;
-        document.getElementById('btnCarregarRelacaoPagamentos').focus();
-      });
       const arquivoRelacao = document.getElementById('arquivoRelacaoPagamentos');
-      document.getElementById('btnCarregarRelacaoPagamentos').addEventListener('click', () => {
+      document.getElementById('btnExibirRelacaoPagamentos').addEventListener('click', () => {
         arquivoRelacao.value = '';
         arquivoRelacao.click();
       });
@@ -9900,9 +10215,7 @@
       document.getElementById('btnAdicionarPagamento').addEventListener('click', () => adicionarGrupoPagamento());
       document.getElementById('btnRemoverPagamento').addEventListener('click', () => {
         const lista = document.getElementById('gruposPagamento');
-        if (lista.children.length > 1) lista.lastElementChild.remove();
-        document.getElementById('btnRemoverPagamento').disabled = lista.children.length === 1;
-        lista.lastElementChild.querySelector('[data-data-pagamento]').focus();
+        if (lista.children.length > 1) excluirGrupoPagamento(lista.lastElementChild);
       });
       document.getElementById('btnVoltarPagamento').addEventListener('click', () =>
         mostrarEtapaPagamento('lancamento'));
@@ -9941,7 +10254,7 @@
       });
       ['btnGerarPdfConsolidadoSimples', 'btnGerarPdfConsolidadoAcumulado'].forEach(id => {
         const btn = document.getElementById(id);
-        if (btn) btn.addEventListener('click', gerarPdfConsolidadoTodasSimulacoes);
+        if (btn) btn.addEventListener('click', abrirSelecaoPdfConsolidado);
       });
 
       const btnModoAtualizacaoAutomatica = document.getElementById('btnModoAtualizacaoAutomatica');
