@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cálculo de parcela — CALC-IBAMA</title>
 <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
-<!-- Versão: calculo_parcela_portal_v_12 -->
+<!-- Versão: calculo_parcela_portal_v_15 -->
 <style>
 :root{--cor-primaria:#1f6f54;--cor-primaria-escura:#15513d;--cor-secundaria:#0f4c81;--cor-fundo:#f4f7f6;--cor-superficie:#fff;--cor-texto:#1f2933;--cor-texto-suave:#5b6770;--cor-borda:#d9e2dd;--sombra-suave:0 10px 30px rgba(15,76,81,.08)}
 *{box-sizing:border-box}html,body{height:100%}body{margin:0;height:100vh;font-family:Arial,Helvetica,sans-serif;color:var(--cor-texto);background:radial-gradient(circle at center,rgba(31,111,84,.07),transparent 55%),linear-gradient(180deg,#fff,var(--cor-fundo));display:flex;flex-direction:column;overflow:hidden}
@@ -65,7 +65,7 @@ main{flex:1 1 auto;min-height:0;padding:24px;overflow-y:auto}.ferramenta{width:m
 </div></details>
 </div></section></main><footer class="rodape">CALC-IBAMA · SECAT/CCOB</footer>
 <script type="module">
-// CALC-IBAMA · Cálculo de uma parcela · v12
+// CALC-IBAMA · Cálculo de uma parcela · v14
 // Arquitetura: utilitários → estado/base Selic → cálculo → renderização → leitura PDF → eventos.
 
 // ---------------------- Formatação e utilitários ----------------------
@@ -223,6 +223,8 @@ function calcAccum(){let q=Number($('quantidade').value);if(!Number.isInteger(q)
  return {base:totalFor('base'),fine:totalFor('fine'),selic:totalFor('selic'),extra:totalFor('extra'),enc:totalFor('enc'),parc:totalFor('parc'),total:(datesAndInstallmentOK(q)?totalFor('total'):NaN),encBase:totalFor('encBase'),q,principal:sum(state.components.map(z=>z.base)),pcts:{multa:NaN,selic:NaN,encargo:choosePct('encargo'),parcela:choosePct('parcela')},rows};}
 // ---------------------- Apresentação e verificações ----------------------
 function render(){const type=$('tipoDebito').value;const accum=type==='TCFA_ACUMULADO';$('blocoAcumulado').hidden=!accum;
+ // Datas gerais dos acréscimos não se aplicam à TCFA acumulada: cada débito usa seu próprio vencimento.
+ $('config').hidden=accum;
  $('linhaJurosAnteriores').hidden=!$('verJurosAnteriores').checked;
  const q=Number($('quantidade').value)||0;const p=inputVal('principal');$('principal').readOnly=false;if(accum&&document.activeElement!==$('principal')){$('principal').value=state.components.length?BR(sum(state.components.map(c=>c.base))):'';}
  $('periodoMulta').textContent=accum?'Por vencimento de cada débito':`De: ${$('inicioMulta').value||'—'} até ${$('dataSolicitacao').value||'—'}`;
@@ -305,7 +307,29 @@ function renderSteps(d){
  const fineText=accum?textoIndividual('base'):`${v(d.base)} × ${modalPercent(d.pcts.multa)}`;
  const selicText=accum?textoIndividual('base'):`${v(d.base)} × ${modalPercent(d.pcts.selic)}`;
  const interestText=accum?textoIndividual('base'):`${v(d.base)} × ${modalPercent(d.pcts.parcela)}`;
- const feeText=accum?textoIndividual('encBase'):`${v(d.encBase)} × ${modalPercent(d.pcts.encargo)}`;
+ // Demonstra os ENCARGOS, não apenas suas bases. O cálculo financeiro segue
+ // individual e arredondado por componente, conforme calcAccum().
+ // Quando há percentuais diferentes, agrupa pelo percentual efetivamente aplicado.
+ const demonstrarEncargosAcumulados=rows=>{
+  if(!rows.length||rows.some(r=>![r.encBase,r.ePct,r.enc].every(Number.isFinite)))return 'cálculo individual indisponível';
+  const grupos=new Map();
+  for(const r of rows){
+   const chave=Number(r.ePct).toFixed(6);
+   if(!grupos.has(chave))grupos.set(chave,{pct:r.ePct,quantidade:0,baseCentavos:0,encCentavos:0});
+   const grupo=grupos.get(chave);
+   grupo.quantidade++;
+   grupo.baseCentavos+=Math.round(r.encBase*100);
+   grupo.encCentavos+=Math.round(r.enc*100);
+  }
+  if(grupos.size===1){
+   const unico=grupos.values().next().value;
+   return `${pctFormat(unico.pct)}% sobre a soma das bases individuais (${v(unico.baseCentavos/100)})`;
+  }
+  return 'soma dos encargos por percentual ('+[...grupos.values()].map(g=>
+   `${pctFormat(g.pct)}% em ${g.quantidade} componente${g.quantidade===1?'':'s'} (bases: ${v(g.baseCentavos/100)}; encargos: ${v(g.encCentavos/100)})`
+  ).join(' + ')+')';
+ };
+ const feeText=accum?demonstrarEncargosAcumulados(d.rows):`${v(d.encBase)} × ${modalPercent(d.pcts.encargo)}`;
  const noteSelic=!accum&&activeMode('selic')!=='automatico'?' <em class="nota-inline">Percentual definido conforme o modo selecionado.</em>':'';
  const noteHistorical=accum?'Cada vencimento utiliza uma competência inicial própria.':activeMode('selic')==='automatico'?'Taxas: '+escapeHTML(term('hist'))+' + 1% no mês da solicitação.':'';
  const noteInterest=activeMode('parcela')==='automatico'
@@ -316,7 +340,7 @@ function renderSteps(d){
   <li><strong>Principal / amortização (BASE):</strong> ${accum?'cada débito é dividido por '+d.q+' e arredondado individualmente':`${v(d.principal)} ÷ ${d.q} = ${v(d.base)}`}.</li>
   <li><strong>Multa consolidada:</strong> ${fineText} = ${v(d.fine)}.</li>
   <li><strong>Selic consolidada:</strong> ${selicText} = ${v(d.selic)}.${noteSelic}${noteHistorical?`<span class="termo-taxas">${noteHistorical}</span>`:''}</li>
-  <li><strong>Encargos consolidados:</strong> ${feeText} = ${v(d.enc)}. ${activeMode('encargo')==='sicafi'?'Referência das parcelas do SICAFI, quando identificada; distinta da consolidação atual.':''}</li>
+  <li><strong>Encargos consolidados:</strong> ${feeText} = ${v(d.enc)}.</li>
   <li><strong>Juros da parcela:</strong> ${interestText} = ${v(d.parc)}. <em class="nota-inline">${noteInterest}</em></li>
   <li><strong>Parcela:</strong> ${v(d.base)} + ${v(d.fine)} + ${v(d.selic)} + ${v(d.extra)} + ${v(d.enc)} + ${v(d.parc)} = <strong>${v(d.total)}</strong>.</li>
  </ol>`;
@@ -474,7 +498,7 @@ function applyPlan(index){
   const note=$('notaPrincipal');note.hidden=false;
   note.textContent=`Principal importado: ${money(reconstructed.principal)} (${state.components.length} componentes). `+
    (reconstructed.estimated?'ATENÇÃO: valores individuais inferidos proporcionalmente; conferir com a memória da solicitação.':
-   'Valores originais individuais da memória; amortizações posteriores não foram descontadas novamente.')+
+   'Confira os valores carregados.')+
    (reconstructed.mismatch?' ATENÇÃO: soma dos componentes diferente do valor global da memória.':'');
  }else{
   state.principalOrigin=null;state.principalWasEdited=false;$('notaPrincipal').hidden=true;
