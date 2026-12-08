@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cálculo de parcela — CALC-IBAMA</title>
 <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
-<!-- Versão: calculo_parcela_portal_v_15 -->
+<!-- Versão: calculo_parcela_portal_v_16 -->
 <style>
 :root{--cor-primaria:#1f6f54;--cor-primaria-escura:#15513d;--cor-secundaria:#0f4c81;--cor-fundo:#f4f7f6;--cor-superficie:#fff;--cor-texto:#1f2933;--cor-texto-suave:#5b6770;--cor-borda:#d9e2dd;--sombra-suave:0 10px 30px rgba(15,76,81,.08)}
 *{box-sizing:border-box}html,body{height:100%}body{margin:0;height:100vh;font-family:Arial,Helvetica,sans-serif;color:var(--cor-texto);background:radial-gradient(circle at center,rgba(31,111,84,.07),transparent 55%),linear-gradient(180deg,#fff,var(--cor-fundo));display:flex;flex-direction:column;overflow:hidden}
@@ -35,7 +35,7 @@ main{flex:1 1 auto;min-height:0;padding:24px;overflow-y:auto}.ferramenta{width:m
 <div id="selecionarPlano" class="navegacao-planos no-print" hidden><div class="controle"><label class="rotulo-controle" for="listaPlanos">Parcelamento identificado</label><select id="listaPlanos"></select></div><div class="controle"><label class="rotulo-controle" for="numeroDebito">Nº do débito</label><input id="numeroDebito" type="text" inputmode="numeric" placeholder="Opcional"></div></div>
 <div class="separador"></div>
 <h2 class="subtitulo">Dados para cálculo de uma parcela</h2>
-<div class="grupo-campos"><div class="controle"><label for="dataSolicitacao" class="rotulo-controle">Data da solicitação</label><input class="data" id="dataSolicitacao" type="text" placeholder="dd/mm/aaaa" maxlength="10" inputmode="numeric"><span class="ajuda">Data-base da consolidação</span></div><div class="controle"><label for="quantidade" class="rotulo-controle">Quantidade de parcelas</label><input id="quantidade" type="number" min="1" max="999" step="1" placeholder="Ex.: 60"></div><div class="controle"><label for="numeroParcela" class="rotulo-controle">Parcela nº</label><input id="numeroParcela" type="number" min="1" max="999" step="1"></div><div class="controle"><label for="dataEmissao" class="rotulo-controle">Data de emissão da parcela</label><input id="dataEmissao" class="mes-ano" type="text" placeholder="mm/aaaa" maxlength="7" inputmode="numeric" autocomplete="off"><span class="ajuda">Mês e ano (mm/aaaa)</span></div><div class="controle campo-principal-destaque"><label for="principal" class="rotulo-controle">Principal na solicitação (R$)</label><input id="principal" class="moeda" type="text" inputmode="numeric" autocomplete="off" placeholder="Informe o valor"><span class="ajuda" id="helpPrincipal">Preenchimento manual obrigatório</span></div></div>
+<div class="grupo-campos"><div class="controle"><label for="dataSolicitacao" class="rotulo-controle">Data da solicitação</label><input class="data" id="dataSolicitacao" type="text" placeholder="dd/mm/aaaa" maxlength="10" inputmode="numeric"><span class="ajuda">Data-base da consolidação</span></div><div class="controle"><label for="quantidade" class="rotulo-controle">Quantidade de parcelas</label><input id="quantidade" type="number" min="1" max="999" step="1" placeholder="Ex.: 60"></div><div class="controle"><label for="numeroParcela" class="rotulo-controle">Parcela nº</label><input id="numeroParcela" type="number" min="1" max="999" step="1" placeholder="Opcional"></div><div class="controle"><label for="dataEmissao" class="rotulo-controle">Data de emissão da parcela</label><input id="dataEmissao" class="mes-ano" type="text" placeholder="mm/aaaa" maxlength="7" inputmode="numeric" autocomplete="off"><span class="ajuda">Mês e ano (mm/aaaa)</span></div><div class="controle campo-principal-destaque"><label for="principal" class="rotulo-controle">Principal na solicitação (R$)</label><input id="principal" class="moeda" type="text" inputmode="numeric" autocomplete="off" placeholder="Informe o valor"><span class="ajuda" id="helpPrincipal">Preenchimento manual obrigatório</span></div></div>
 <div id="notaPrincipal" class="observacao" hidden role="status" aria-live="polite"></div>
 <div class="container-rodape"><label class="checkbox no-print"><input type="checkbox" id="parcelaInicialSemJuros"><span>Primeira parcela emitida na consolidação, sem juros posteriores</span></label><label class="checkbox no-print"><input type="checkbox" id="verJurosAnteriores"><span>Exibir juros consolidados adicionais</span></label></div>
 <div class="separador"></div>
@@ -65,7 +65,7 @@ main{flex:1 1 auto;min-height:0;padding:24px;overflow-y:auto}.ferramenta{width:m
 </div></details>
 </div></section></main><footer class="rodape">CALC-IBAMA · SECAT/CCOB</footer>
 <script type="module">
-// CALC-IBAMA · Cálculo de uma parcela · v14
+// CALC-IBAMA · Cálculo de uma parcela · v16
 // Arquitetura: utilitários → estado/base Selic → cálculo → renderização → leitura PDF → eventos.
 
 // ---------------------- Formatação e utilitários ----------------------
@@ -304,8 +304,29 @@ function renderSteps(d){
    `${v(valor)}${quantidade>1?' × '+quantidade:''}`).join(' + ')||'—';
  };
  const textoIndividual=(campo)=>`soma dos cálculos individuais (bases: ${basesResumidas(d.rows.map(r=>r[campo]))})`;
- const fineText=accum?textoIndividual('base'):`${v(d.base)} × ${modalPercent(d.pcts.multa)}`;
- const selicText=accum?textoIndividual('base'):`${v(d.base)} × ${modalPercent(d.pcts.selic)}`;
+ // Exibe a taxa aplicada, sem alterar o arredondamento já calculado por componente.
+ // Com taxas distintas, resume os grupos; muitos percentuais ficam na tabela de composição.
+ const demonstrarTaxaAcumulada=(rows,campoTaxa,campoValor)=>{
+  if(!rows.length||rows.some(r=>![r.base,r[campoTaxa],r[campoValor]].every(Number.isFinite)))return 'cálculo individual indisponível';
+  const grupos=new Map();
+  for(const r of rows){
+   const chave=Number(r[campoTaxa]).toFixed(6);
+   if(!grupos.has(chave))grupos.set(chave,{pct:r[campoTaxa],quantidade:0,baseCentavos:0,valorCentavos:0});
+   const g=grupos.get(chave);
+   g.quantidade++;
+   g.baseCentavos+=Math.round(r.base*100);
+   g.valorCentavos+=Math.round(r[campoValor]*100);
+  }
+  const totalBase=v(rows.reduce((acc,r)=>acc+Math.round(r.base*100),0)/100);
+  const arr=[...grupos.values()].sort((a,b)=>a.pct-b.pct);
+  if(arr.length===1)return `${pctFormat(arr[0].pct)}% sobre a soma das bases individuais (${totalBase}; arredondamento por componente)`;
+  if(arr.length<=4)return 'soma dos cálculos individuais por percentual ('+arr.map(g=>
+    `${pctFormat(g.pct)}% em ${g.quantidade} componente${g.quantidade===1?'':'s'} (base: ${v(g.baseCentavos/100)}; resultado: ${v(g.valorCentavos/100)})`
+   ).join(' + ')+')';
+  return `${arr.length} percentuais individuais, de ${pctFormat(arr[0].pct)}% a ${pctFormat(arr.at(-1).pct)}%, aplicados às bases dos componentes (soma: ${totalBase}; consultar os percentuais na tabela de composição)`;
+ };
+ const fineText=accum?demonstrarTaxaAcumulada(d.rows,'mPct','fine'):`${v(d.base)} × ${modalPercent(d.pcts.multa)}`;
+ const selicText=accum?demonstrarTaxaAcumulada(d.rows,'sPct','selic'):`${v(d.base)} × ${modalPercent(d.pcts.selic)}`;
  const interestText=accum?textoIndividual('base'):`${v(d.base)} × ${modalPercent(d.pcts.parcela)}`;
  // Demonstra os ENCARGOS, não apenas suas bases. O cálculo financeiro segue
  // individual e arredondado por componente, conforme calcAccum().
@@ -330,7 +351,6 @@ function renderSteps(d){
   ).join(' + ')+')';
  };
  const feeText=accum?demonstrarEncargosAcumulados(d.rows):`${v(d.encBase)} × ${modalPercent(d.pcts.encargo)}`;
- const noteSelic=!accum&&activeMode('selic')!=='automatico'?' <em class="nota-inline">Percentual definido conforme o modo selecionado.</em>':'';
  const noteHistorical=accum?'Cada vencimento utiliza uma competência inicial própria.':activeMode('selic')==='automatico'?'Taxas: '+escapeHTML(term('hist'))+' + 1% no mês da solicitação.':'';
  const noteInterest=activeMode('parcela')==='automatico'
   ?`Competência: Selic acumulada desde o mês da solicitação até o mês anterior à emissão da parcela, acrescida de 1% referente ao mês da emissão.`
@@ -339,7 +359,7 @@ function renderSteps(d){
  <ol class="passos">
   <li><strong>Principal / amortização (BASE):</strong> ${accum?'cada débito é dividido por '+d.q+' e arredondado individualmente':`${v(d.principal)} ÷ ${d.q} = ${v(d.base)}`}.</li>
   <li><strong>Multa consolidada:</strong> ${fineText} = ${v(d.fine)}.</li>
-  <li><strong>Selic consolidada:</strong> ${selicText} = ${v(d.selic)}.${noteSelic}${noteHistorical?`<span class="termo-taxas">${noteHistorical}</span>`:''}</li>
+  <li><strong>Selic consolidada:</strong> ${selicText} = ${v(d.selic)}.${noteHistorical?`<span class="termo-taxas">${noteHistorical}</span>`:''}</li>
   <li><strong>Encargos consolidados:</strong> ${feeText} = ${v(d.enc)}.</li>
   <li><strong>Juros da parcela:</strong> ${interestText} = ${v(d.parc)}. <em class="nota-inline">${noteInterest}</em></li>
   <li><strong>Parcela:</strong> ${v(d.base)} + ${v(d.fine)} + ${v(d.selic)} + ${v(d.extra)} + ${v(d.enc)} + ${v(d.parc)} = <strong>${v(d.total)}</strong>.</li>
