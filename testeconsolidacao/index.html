@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_125 -->
+  <!-- Versão: simulador_consolidacao_debito_v_126 -->
 
   <style>
     :root {
@@ -861,20 +861,20 @@
     }
 
     /* Dados de identificação das consolidações seguintes: alinhados como na Consolidação 01. */
-    .tabela-atualizacao .linha-topo .campo-simulado-nao-editavel.campo-numero,
-    .tabela-atualizacao .linha-topo .campo-simulado-nao-editavel.campo-data {
+    .tabela-dados-debito .linha-topo .campo-simulado-nao-editavel.campo-numero,
+    .tabela-dados-debito .linha-topo .campo-simulado-nao-editavel.campo-data {
       text-align: left;
     }
 
     /* Destaca a data da Consolidação 02 em diante, sem alterar a Consolidação 01 nem os PDFs. */
-    .tabela-atualizacao .linha-topo .campo-simulado-nao-editavel.campo-data,
-    .tabela-atualizacao .linha-topo .campo-data-consolidacao-editavel {
+    .tabela-dados-debito .linha-topo .campo-simulado-nao-editavel.campo-data,
+    .tabela-dados-debito .linha-topo .campo-data-consolidacao-editavel {
       font-size: 16px;
       font-weight: 700;
     }
 
     /* Campo de data das consolidações comuns: editável, com o mesmo alinhamento. */
-    .tabela-atualizacao .linha-topo .campo-data-consolidacao-editavel {
+    .tabela-dados-debito .linha-topo .campo-data-consolidacao-editavel {
       width: 100%;
       padding: 2px 3px;
       border: none;
@@ -884,7 +884,7 @@
       box-sizing: border-box;
     }
 
-    .tabela-atualizacao .linha-topo .campo-data-consolidacao-editavel:focus {
+    .tabela-dados-debito .linha-topo .campo-data-consolidacao-editavel:focus {
       background: #ffffff;
       outline: 2px solid #4CAF50;
     }
@@ -1140,20 +1140,14 @@
     .opcoes-exibicao-pagamento label input[type="radio"] { margin:0; flex:none; }
     .linha-data-exibicao #dataFinalPagamentos { flex:none; }
     .linha-data-exibicao .recomendacao-exibicao { color:#36564a; font-size:12px; }
-    .tabela-consolidacao .linha-resumo-pagamentos > td {
-      border:0; padding:8px 0;
-    }
-    .barra-resumo-pagamentos {
-      padding:8px 12px; background:#e7f0eb; color:#174835;
-      border:1px solid #b9cfc2; border-radius:5px; font-weight:bold; cursor:pointer;
-    }
-    .resumo-pagamentos table { width:100%; border-collapse:collapse; font-size:12px; }
-    .resumo-pagamentos th, .resumo-pagamentos td {
+    .rolagem-resumo-pagamentos { overflow-x:auto; }
+    .rolagem-resumo-pagamentos table { width:100%; border-collapse:collapse; font-size:12px; }
+    .rolagem-resumo-pagamentos th, .rolagem-resumo-pagamentos td {
       border:1px solid #777; padding:4px 6px; white-space:nowrap; text-align:center;
     }
-    .resumo-pagamentos tfoot th[scope="row"] { text-align:right; }
-    .resumo-pagamentos tfoot td { font-weight:bold; }
-    .resumo-pagamentos .rolagem-resumo-pagamentos { overflow-x:auto; margin-top:5px; }
+    .rolagem-resumo-pagamentos th { background:#d9d9d9; }
+    .rolagem-resumo-pagamentos tfoot th[scope="row"] { text-align:right; }
+    .rolagem-resumo-pagamentos tfoot td { font-weight:bold; }
     .aviso-data-pagamentos { margin:0 0 12px; font-size:13px; color:#1f4e79; }
     .grupo-pagamento { position:relative; margin:0 0 10px; padding:10px; border:1px solid #cedbd3; border-radius:5px; min-width:0; }
     .grupo-pagamento legend { font-weight:bold; font-size:13px; }
@@ -1373,7 +1367,16 @@
       text-align: center;
     }
 
+    .secao-atualizacao { margin:0 0 8px; min-width:0; }
+    .secao-atualizacao[hidden] { display:none; }
+
     .subtitulo-tabela {
+      display:grid;
+      grid-template-columns: 1em minmax(0, 1fr) 1em;
+      align-items:center;
+      gap:6px;
+      list-style:none;
+      cursor:pointer;
       background-color: #1f4e79;
       color: #ffffff;
       padding: 8px 10px;
@@ -1382,6 +1385,13 @@
       margin: 0;
       text-align: center;
     }
+
+    .subtitulo-tabela::-webkit-details-marker { display:none; }
+    .subtitulo-tabela::before { content:''; }
+    .subtitulo-tabela::after { content:'▲' / ''; }
+    .secao-atualizacao[open] > .subtitulo-tabela::after { content:'▼' / ''; }
+    .subtitulo-tabela:focus-visible { outline:2px solid #4CAF50; outline-offset:-2px; }
+    .secao-atualizacao > .tabela-wrapper { margin-bottom:0; }
 
     .tabela-wrapper {
       width: 100%;
@@ -1692,8 +1702,8 @@
       </div>
       <div class="separador-tipo-tabela no-print" aria-hidden="true"></div>
       <div class="btnbar controles-consolidacoes no-print">
-        <button type="button" class="btn" data-exibir-consolidacoes="todas" disabled>Mostrar todas consolidações🔽</button>
-        <button type="button" class="btn" data-exibir-consolidacoes="nenhuma" disabled>Recolher todas as consolidações🔼</button>
+        <button type="button" class="btn" data-exibir-consolidacoes="todas" disabled>Mostrar todas atualizações🔽</button>
+        <button type="button" class="btn" data-exibir-consolidacoes="nenhuma" disabled>Recolher todas as atualizações🔼</button>
       </div>
       <div id="modalProgressoPDF" class="modal-progresso-pdf" aria-hidden="true">
         <div class="caixa-progresso-pdf" role="dialog" aria-modal="true" aria-labelledby="tituloProgressoPDF">
@@ -1791,7 +1801,7 @@
       <div id="toastContainer"></div>
       <div class="conteudo-ferramenta" id="areaTabelaSimples" style="display:none;">
         <button type="button" class="subtitulo-atualizacao botao-consolidacao-retratil" data-cabecalho-consolidacao="principal-simples" aria-controls="corpoConsolidacaoPrincipalSimples" aria-expanded="true">
-          <span aria-hidden="true"></span><span>Consolidação 01</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
+          <span aria-hidden="true"></span><span>Atualização 01</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
         </button>
         <div id="corpoConsolidacaoPrincipalSimples" class="corpo-consolidacao-retratil">
           <div id="areaUploadPrincipalSimples">
@@ -1805,160 +1815,179 @@
               <div id="indicadorModoAutomaticoPrincipal" class="indicador-modo-automatico" style="display:none;">Modo automático</div>
             </div>
           </div>
-        <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito">
-          <colgroup>
-            <col class="col-descricao" />
-            <col class="col-percentual" />
-            <col class="col-valores" />
-          </colgroup>
-          <tbody>
-            <tr class="linha-topo">
-              <th>Nº do débito:</th>
-              <td class="valor" colspan="2">
-                <input id="numeroDebito" class="campo-tabela campo-numero" type="text" inputmode="numeric" placeholder="opcional" autocomplete="off" />
-              </td>
-            </tr>
-            <tr class="linha-topo">
-              <th>Consolidação do débito em (data):</th>
-              <td class="valor" colspan="2">
-                <div class="controle-data-consolidacao" data-controle-data-consolidacao="principal">
-                  <label class="opcao-data-consolidacao"><input id="modoDataConsolidacaoAtual" type="radio" name="modoDataConsolidacao" value="atual" autocomplete="off" checked /> Data atual</label>
-                  <input id="dataConsolidacaoAtual" class="campo-data-consolidacao" type="text" readonly tabindex="-1" />
-                  <label class="opcao-data-consolidacao"><input id="modoDataConsolidacaoOutra" type="radio" name="modoDataConsolidacao" value="outra" autocomplete="off" /> Outra data</label>
-                  <input id="dataConsolidacao" class="campo-data-consolidacao campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" readonly tabindex="-1" />
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <th class="rotulo">Descrição</th>
-              <th class="percentual">Percentual</th>
-              <th class="valor">Valores</th>
-            </tr>
-            <tr class="linha-destaque">
-              <td class="rotulo">Valor Principal</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor"><input id="valorPrincipal" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(-)Somatório da amortização</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor"><input id="somatorioAmortizacao" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
-            </tr>
-            <tr class="linha-destaque">
-              <td class="rotulo">(=)Valor pós-amortização</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor valor-calculado"><input id="valorPosAmortizacao" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(-)Desconto</td>
-              <td class="percentual"><input id="percentualDesconto" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
-              <td class="valor valor-calculado valor-nao-editavel"><input id="valorDesconto" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(-)Compensação Estadual</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor"><input id="compensacaoEstadual" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
-            </tr>
-            <tr class="linha-destaque">
-              <td class="rotulo">(=)Saldo Parcial</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor valor-calculado"><input id="saldoParcial" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(-)Amortização sobre o Saldo Parcial</td>
-              <td class="percentual"><input id="percentualSomatorioAmortizacaoSapiensDivida" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
-              <td class="valor"><input id="somatorioAmortizacaoSapiensDivida" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo celula-correcao-agrupada">
-                <div class="grupo-correcao">
-                  <div class="grupo-correcao-linha">(+)Correção Monetária</div>
-                  <div class="grupo-correcao-linha subcampo rotulo-subcampo">(+)Valor da Correção Monetária</div>
-                  <div class="grupo-correcao-linha subcampo rotulo-subcampo">(-)Amortização da Correção Monetária</div>
-                  <div class="grupo-correcao-linha saldo-amortizacao"></div>
-                </div>
-              </td>
-              <td class="percentual celula-correcao-agrupada">
-                <div class="grupo-correcao">
-                  <div class="grupo-correcao-linha"></div>
-                  <div class="grupo-correcao-linha subcampo"><input id="percentualCorrecaoMonetaria" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></div>
-                  <div class="grupo-correcao-linha subcampo percentual-vazio">-</div>
-                  <div class="grupo-correcao-linha saldo-amortizacao percentual-vazio"></div>
-                </div>
-              </td>
-              <td class="valor celula-correcao-agrupada">
-                <div class="grupo-correcao">
-                  <div class="grupo-correcao-linha"></div>
-                  <div class="grupo-correcao-linha subcampo"><input id="correcaoMonetaria" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></div>
-                  <div class="grupo-correcao-linha subcampo"><input id="amortizacaoCorrecaoMonetariaSapiensDivida" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></div>
-                  <div class="grupo-correcao-linha saldo-amortizacao"><input id="saldoAmortizacaoCorrecaoMonetaria" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></div>
-                </div>
-              </td>
-            </tr>
-            <tr class="linha-destaque">
-              <td class="rotulo">(=)Saldo Atualizado</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor valor-calculado"><input id="saldoAtualizado" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(+)Multa</td>
-              <td class="percentual">
-                <div class="controle-encargo" data-encargo="multa">
-                  <span class="texto-periodo">De:</span>
-                  <input id="dataInicioMulta" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
-                  <span class="texto-periodo">até</span>
-                  <input id="dataFimMulta" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
-                  <label class="opcao-encargo"><input id="modoMultaAutomatica" type="radio" name="modoMulta" value="automatica" autocomplete="off" /> Automático</label>
-                  <label class="opcao-encargo"><input id="modoMultaSicafi" type="radio" name="modoMulta" value="sicafi" autocomplete="off" checked /> SICAFI</label>
-                  <label class="opcao-encargo"><input id="modoMultaManual" type="radio" name="modoMulta" value="manual" autocomplete="off" /> Manual</label>
-                  <input id="percentualMulta" class="campo-tabela campo-percentual campo-percentual-encargo" type="text" inputmode="decimal" value="0,00%" autocomplete="off" />
-                </div>
-              </td>
-              <td class="valor valor-calculado valor-nao-editavel"><input id="valorMulta" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(+)Juros</td>
-              <td class="percentual"><input id="percentualJuros" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
-              <td class="valor valor-calculado valor-nao-editavel"><input id="valorJuros" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-comum" id="linhaJurosPoupancaPrincipal" hidden style="display:none">
-              <td class="rotulo">(+)Juros da Poupança</td>
-              <td class="percentual"><input id="percentualJurosPoupancaPrincipal" class="campo-tabela" readonly tabindex="-1" value="0,00%" /></td>
-              <td class="valor valor-nao-editavel"><input id="valorJurosPoupancaPrincipal" class="campo-tabela" readonly tabindex="-1" value="0,00" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(+)SELIC</td>
-              <td class="percentual">
-                <div class="controle-encargo" data-encargo="selic">
-                  <span id="rotuloInicioSelic" class="texto-periodo">De:</span>
-                  <input id="dataInicioSelic" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
-                  <span class="texto-periodo">até</span>
-                  <input id="dataFimSelic" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
-                  <label class="opcao-encargo"><input id="modoSelicSicalc" type="radio" name="modoSelic" value="sicalc" autocomplete="off" /> Automático</label>
-                  <label class="opcao-encargo"><input id="modoSelicSicafi" type="radio" name="modoSelic" value="sicafi" autocomplete="off" checked /> SICAFI</label>
-                  <label class="opcao-encargo"><input id="modoSelicManual" type="radio" name="modoSelic" value="manual" autocomplete="off" /> Manual</label>
-                  <input id="percentualSelic" class="campo-tabela campo-percentual campo-percentual-encargo" type="text" inputmode="decimal" value="0,00%" autocomplete="off" />
-                </div>
-              </td>
-              <td class="valor valor-calculado valor-nao-editavel"><input id="valorSelic" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-destaque">
-              <td class="rotulo">(=)Total Parcial</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor valor-calculado valor-nao-editavel"><input id="totalParcial" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-comum">
-              <td class="rotulo">(+)Encargos Legais</td>
-              <td class="percentual"><input id="percentualEncargos" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
-              <td class="valor valor-calculado valor-nao-editavel"><input id="valorEncargos" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-            <tr class="linha-destaque">
-              <td class="rotulo">(=)Valor Consolidado</td>
-              <td class="percentual percentual-vazio">-</td>
-              <td class="valor valor-calculado valor-nao-editavel"><input id="valorConsolidado" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
-            </tr>
-          </tbody>
-        </table>
+        <details class="secao-atualizacao" open>
+          <summary class="subtitulo-tabela">Dados do débito</summary>
+          <table class="tabela-consolidacao tabela-dados-debito" aria-label="Dados do débito">
+            <colgroup>
+              <col class="col-descricao" />
+              <col class="col-percentual" />
+              <col class="col-valores" />
+            </colgroup>
+            <tbody>
+              <tr class="linha-topo">
+                <th>Nº do débito:</th>
+                <td class="valor" colspan="2">
+                  <input id="numeroDebito" class="campo-tabela campo-numero" type="text" inputmode="numeric" placeholder="opcional" autocomplete="off" />
+                </td>
+              </tr>
+              <tr class="linha-topo">
+                <th>Consolidação do débito em (data):</th>
+                <td class="valor" colspan="2">
+                  <div class="controle-data-consolidacao" data-controle-data-consolidacao="principal">
+                    <label class="opcao-data-consolidacao"><input id="modoDataConsolidacaoAtual" type="radio" name="modoDataConsolidacao" value="atual" autocomplete="off" checked /> Data atual</label>
+                    <input id="dataConsolidacaoAtual" class="campo-data-consolidacao" type="text" readonly tabindex="-1" />
+                    <label class="opcao-data-consolidacao"><input id="modoDataConsolidacaoOutra" type="radio" name="modoDataConsolidacao" value="outra" autocomplete="off" /> Outra data</label>
+                    <input id="dataConsolidacao" class="campo-data-consolidacao campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" readonly tabindex="-1" />
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+        <details class="secao-atualizacao" open data-resumo-pagamentos hidden>
+          <summary class="subtitulo-tabela">Resumo dos pagamentos</summary>
+          <div class="rolagem-resumo-pagamentos"></div>
+        </details>
+        <details class="secao-atualizacao" open>
+          <summary class="subtitulo-tabela">Consolidação do débito</summary>
+          <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito">
+            <colgroup>
+              <col class="col-descricao" />
+              <col class="col-percentual" />
+              <col class="col-valores" />
+            </colgroup>
+            <tbody>
+              <tr>
+                <th class="rotulo">Descrição</th>
+                <th class="percentual">Percentual</th>
+                <th class="valor">Valores</th>
+              </tr>
+              <tr class="linha-destaque">
+                <td class="rotulo">Valor Principal</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor"><input id="valorPrincipal" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(-)Somatório da amortização</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor"><input id="somatorioAmortizacao" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
+              </tr>
+              <tr class="linha-destaque">
+                <td class="rotulo">(=)Valor pós-amortização</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor valor-calculado"><input id="valorPosAmortizacao" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(-)Desconto</td>
+                <td class="percentual"><input id="percentualDesconto" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
+                <td class="valor valor-calculado valor-nao-editavel"><input id="valorDesconto" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(-)Compensação Estadual</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor"><input id="compensacaoEstadual" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
+              </tr>
+              <tr class="linha-destaque">
+                <td class="rotulo">(=)Saldo Parcial</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor valor-calculado"><input id="saldoParcial" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(-)Amortização sobre o Saldo Parcial</td>
+                <td class="percentual"><input id="percentualSomatorioAmortizacaoSapiensDivida" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
+                <td class="valor"><input id="somatorioAmortizacaoSapiensDivida" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo celula-correcao-agrupada">
+                  <div class="grupo-correcao">
+                    <div class="grupo-correcao-linha">(+)Correção Monetária</div>
+                    <div class="grupo-correcao-linha subcampo rotulo-subcampo">(+)Valor da Correção Monetária</div>
+                    <div class="grupo-correcao-linha subcampo rotulo-subcampo">(-)Amortização da Correção Monetária</div>
+                    <div class="grupo-correcao-linha saldo-amortizacao"></div>
+                  </div>
+                </td>
+                <td class="percentual celula-correcao-agrupada">
+                  <div class="grupo-correcao">
+                    <div class="grupo-correcao-linha"></div>
+                    <div class="grupo-correcao-linha subcampo"><input id="percentualCorrecaoMonetaria" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></div>
+                    <div class="grupo-correcao-linha subcampo percentual-vazio">-</div>
+                    <div class="grupo-correcao-linha saldo-amortizacao percentual-vazio"></div>
+                  </div>
+                </td>
+                <td class="valor celula-correcao-agrupada">
+                  <div class="grupo-correcao">
+                    <div class="grupo-correcao-linha"></div>
+                    <div class="grupo-correcao-linha subcampo"><input id="correcaoMonetaria" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></div>
+                    <div class="grupo-correcao-linha subcampo"><input id="amortizacaoCorrecaoMonetariaSapiensDivida" class="campo-tabela campo-moeda" type="text" inputmode="numeric" value="0,00" autocomplete="off" /></div>
+                    <div class="grupo-correcao-linha saldo-amortizacao"><input id="saldoAmortizacaoCorrecaoMonetaria" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="linha-destaque">
+                <td class="rotulo">(=)Saldo Atualizado</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor valor-calculado"><input id="saldoAtualizado" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(+)Multa</td>
+                <td class="percentual">
+                  <div class="controle-encargo" data-encargo="multa">
+                    <span class="texto-periodo">De:</span>
+                    <input id="dataInicioMulta" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
+                    <span class="texto-periodo">até</span>
+                    <input id="dataFimMulta" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
+                    <label class="opcao-encargo"><input id="modoMultaAutomatica" type="radio" name="modoMulta" value="automatica" autocomplete="off" /> Automático</label>
+                    <label class="opcao-encargo"><input id="modoMultaSicafi" type="radio" name="modoMulta" value="sicafi" autocomplete="off" checked /> SICAFI</label>
+                    <label class="opcao-encargo"><input id="modoMultaManual" type="radio" name="modoMulta" value="manual" autocomplete="off" /> Manual</label>
+                    <input id="percentualMulta" class="campo-tabela campo-percentual campo-percentual-encargo" type="text" inputmode="decimal" value="0,00%" autocomplete="off" />
+                  </div>
+                </td>
+                <td class="valor valor-calculado valor-nao-editavel"><input id="valorMulta" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(+)Juros</td>
+                <td class="percentual"><input id="percentualJuros" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
+                <td class="valor valor-calculado valor-nao-editavel"><input id="valorJuros" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-comum" id="linhaJurosPoupancaPrincipal" hidden style="display:none">
+                <td class="rotulo">(+)Juros da Poupança</td>
+                <td class="percentual"><input id="percentualJurosPoupancaPrincipal" class="campo-tabela" readonly tabindex="-1" value="0,00%" /></td>
+                <td class="valor valor-nao-editavel"><input id="valorJurosPoupancaPrincipal" class="campo-tabela" readonly tabindex="-1" value="0,00" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(+)SELIC</td>
+                <td class="percentual">
+                  <div class="controle-encargo" data-encargo="selic">
+                    <span id="rotuloInicioSelic" class="texto-periodo">De:</span>
+                    <input id="dataInicioSelic" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
+                    <span class="texto-periodo">até</span>
+                    <input id="dataFimSelic" class="campo-data-encargo" type="text" inputmode="numeric" placeholder="00/00/0000" maxlength="10" autocomplete="off" />
+                    <label class="opcao-encargo"><input id="modoSelicSicalc" type="radio" name="modoSelic" value="sicalc" autocomplete="off" /> Automático</label>
+                    <label class="opcao-encargo"><input id="modoSelicSicafi" type="radio" name="modoSelic" value="sicafi" autocomplete="off" checked /> SICAFI</label>
+                    <label class="opcao-encargo"><input id="modoSelicManual" type="radio" name="modoSelic" value="manual" autocomplete="off" /> Manual</label>
+                    <input id="percentualSelic" class="campo-tabela campo-percentual campo-percentual-encargo" type="text" inputmode="decimal" value="0,00%" autocomplete="off" />
+                  </div>
+                </td>
+                <td class="valor valor-calculado valor-nao-editavel"><input id="valorSelic" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-destaque">
+                <td class="rotulo">(=)Total Parcial</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor valor-calculado valor-nao-editavel"><input id="totalParcial" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-comum">
+                <td class="rotulo">(+)Encargos Legais</td>
+                <td class="percentual"><input id="percentualEncargos" class="campo-tabela campo-percentual" type="text" inputmode="decimal" value="0,00%" autocomplete="off" /></td>
+                <td class="valor valor-calculado valor-nao-editavel"><input id="valorEncargos" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+              <tr class="linha-destaque">
+                <td class="rotulo">(=)Valor Consolidado</td>
+                <td class="percentual percentual-vazio">-</td>
+                <td class="valor valor-calculado valor-nao-editavel"><input id="valorConsolidado" class="campo-tabela" type="text" value="0,00" readonly tabindex="-1" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
 
         <div class="acoes-pdf no-print acoes-pdf-individual">
           <button type="button" class="btn btn-primary" id="btnGerarPdf">Gerar PDF</button>
@@ -1980,96 +2009,114 @@
 
       <div class="conteudo-ferramenta" id="areaTcfaAcumulado" style="display:none;">
           <button type="button" class="subtitulo-atualizacao botao-consolidacao-retratil" data-cabecalho-consolidacao="principal-acumulado" aria-controls="corpoConsolidacaoPrincipalAcumulado" aria-expanded="true">
-            <span aria-hidden="true"></span><span>Consolidação 01</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
+            <span aria-hidden="true"></span><span>Atualização 01</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
           </button>
           <div id="corpoConsolidacaoPrincipalAcumulado" class="corpo-consolidacao-retratil">
           <div id="areaUploadPrincipalAcumulado"></div>
           <div id="mensagemTcfaAcumulado" class="mensagem-acumulado">Carregue a memória de cálculo para o preenchimento automático.</div>
           <div id="conteudoTcfaAcumulado" style="display:none;">
-          <div class="subtitulo-tabela" id="tituloComposicaoAcumulado">Composição do débito</div>
-          <div class="tabela-wrapper">
-            <table class="tabela-composicao-acumulado" aria-label="Composição do débito acumulado">
+          <details class="secao-atualizacao" open>
+            <summary class="subtitulo-tabela">Dados do débito</summary>
+            <table class="tabela-consolidacao tabela-dados-debito" aria-label="Dados do débito">
               <colgroup>
-                <col class="col-comp-debito">
-                <col class="col-comp-trimestre">
-                <col class="col-comp-vencimento">
-                <col class="col-comp-valor-original">
-                <col class="col-comp-compensacao">
-                <col class="col-comp-compensacao">
-                <col class="col-comp-percentual">
-                <col class="col-comp-valor">
-                <col class="col-comp-saldo-atualizado">
-                <col class="col-comp-percentual">
-                <col class="col-comp-valor">
-                <col class="col-comp-percentual">
-                <col class="col-comp-valor">
-                <col class="col-comp-percentual">
-                <col class="col-comp-valor">
-                <col class="col-comp-percentual">
-                <col class="col-comp-valor">
-                <col class="col-comp-consolidado">
+                <col class="col-descricao" />
+                <col class="col-percentual" />
+                <col class="col-valores" />
               </colgroup>
-              <thead>
-                <tr class="linha-grupo-composicao">
-                  <th rowspan="2">Débito</th>
-                  <th rowspan="2">Trim.</th>
-                  <th rowspan="2">Venc.</th>
-                  <th rowspan="2">Valor<br>Original</th>
-                  <th colspan="2">Compensação</th>
-                  <th colspan="2">
-                    <select id="modoCorrecaoAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da correção monetária no TCFA acumulado">
-                      <option value="sicafi">Correção Monetária (sicafi)</option>
-                      <option value="automatico">Correção Monetária (automático)</option>
-                      <option value="manual">Correção Monetária (manual)</option>
-                    </select>
-                  </th>
-                  <th rowspan="2">Saldo<br>Atualizado</th>
-                  <th colspan="2">
-                    <select id="modoMultaAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da multa no TCFA acumulado">
-                      <option value="sicafi">Multa (sicafi)</option>
-                      <option value="automatico">Multa (automático)</option>
-                      <option value="manual">Multa (manual)</option>
-                    </select>
-                  </th>
-                  <th colspan="2">Juros</th>
-                  <th colspan="2">
-                    <select id="modoSelicAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da Selic no TCFA acumulado">
-                      <option value="sicafi">SELIC (sicafi)</option>
-                      <option value="automatico">SELIC (automático)</option>
-                      <option value="manual">SELIC (manual)</option>
-                    </select>
-                  </th>
-                  <th colspan="2">Encargo Legal</th>
-                  <th rowspan="2">Valor<br>Consolidado</th>
-                </tr>
-                <tr class="linha-subgrupo-composicao">
-                  <th>Regular</th>
-                  <th>Manual</th>
-                  <th>% IPCA</th>
-                  <th>Valor<br>IPCA</th>
-                  <th><span class="simbolo-percentual">%</span></th>
-                  <th>Valor</th>
-                  <th><span class="simbolo-percentual">%</span></th>
-                  <th>Valor</th>
-                  <th><span class="simbolo-percentual">%</span></th>
-                  <th>Valor</th>
-                  <th><span class="simbolo-percentual">%</span></th>
-                  <th>Valor</th>
-                </tr>
-              </thead>
-              <tbody id="tbodyComposicaoAcumulado"></tbody>
+              <tbody id="tbodyDadosDebitoAcumulado"></tbody>
             </table>
-          </div>
-
-          <div class="subtitulo-tabela">Consolidação do débito</div>
-          <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito acumulado">
-            <colgroup>
-              <col class="col-descricao" />
-              <col class="col-percentual" />
-              <col class="col-valores" />
-            </colgroup>
-            <tbody id="tbodyConsolidacaoAcumulado"></tbody>
-          </table>
+          </details>
+          <details class="secao-atualizacao" open data-resumo-pagamentos hidden>
+            <summary class="subtitulo-tabela">Resumo dos pagamentos</summary>
+            <div class="rolagem-resumo-pagamentos"></div>
+          </details>
+          <details class="secao-atualizacao" open>
+            <summary class="subtitulo-tabela">Composição do débito</summary>
+            <div class="tabela-wrapper">
+              <table class="tabela-composicao-acumulado" aria-label="Composição do débito acumulado">
+                <colgroup>
+                  <col class="col-comp-debito">
+                  <col class="col-comp-trimestre">
+                  <col class="col-comp-vencimento">
+                  <col class="col-comp-valor-original">
+                  <col class="col-comp-compensacao">
+                  <col class="col-comp-compensacao">
+                  <col class="col-comp-percentual">
+                  <col class="col-comp-valor">
+                  <col class="col-comp-saldo-atualizado">
+                  <col class="col-comp-percentual">
+                  <col class="col-comp-valor">
+                  <col class="col-comp-percentual">
+                  <col class="col-comp-valor">
+                  <col class="col-comp-percentual">
+                  <col class="col-comp-valor">
+                  <col class="col-comp-percentual">
+                  <col class="col-comp-valor">
+                  <col class="col-comp-consolidado">
+                </colgroup>
+                <thead>
+                  <tr class="linha-grupo-composicao">
+                    <th rowspan="2">Débito</th>
+                    <th rowspan="2">Trim.</th>
+                    <th rowspan="2">Venc.</th>
+                    <th rowspan="2">Valor<br>Original</th>
+                    <th colspan="2">Compensação</th>
+                    <th colspan="2">
+                      <select id="modoCorrecaoAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da correção monetária no TCFA acumulado">
+                        <option value="sicafi">Correção Monetária (sicafi)</option>
+                        <option value="automatico">Correção Monetária (automático)</option>
+                        <option value="manual">Correção Monetária (manual)</option>
+                      </select>
+                    </th>
+                    <th rowspan="2">Saldo<br>Atualizado</th>
+                    <th colspan="2">
+                      <select id="modoMultaAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da multa no TCFA acumulado">
+                        <option value="sicafi">Multa (sicafi)</option>
+                        <option value="automatico">Multa (automático)</option>
+                        <option value="manual">Multa (manual)</option>
+                      </select>
+                    </th>
+                    <th colspan="2">Juros</th>
+                    <th colspan="2">
+                      <select id="modoSelicAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da Selic no TCFA acumulado">
+                        <option value="sicafi">SELIC (sicafi)</option>
+                        <option value="automatico">SELIC (automático)</option>
+                        <option value="manual">SELIC (manual)</option>
+                      </select>
+                    </th>
+                    <th colspan="2">Encargo Legal</th>
+                    <th rowspan="2">Valor<br>Consolidado</th>
+                  </tr>
+                  <tr class="linha-subgrupo-composicao">
+                    <th>Regular</th>
+                    <th>Manual</th>
+                    <th>% IPCA</th>
+                    <th>Valor<br>IPCA</th>
+                    <th><span class="simbolo-percentual">%</span></th>
+                    <th>Valor</th>
+                    <th><span class="simbolo-percentual">%</span></th>
+                    <th>Valor</th>
+                    <th><span class="simbolo-percentual">%</span></th>
+                    <th>Valor</th>
+                    <th><span class="simbolo-percentual">%</span></th>
+                    <th>Valor</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyComposicaoAcumulado"></tbody>
+              </table>
+            </div>
+          </details>
+          <details class="secao-atualizacao" open>
+            <summary class="subtitulo-tabela">Consolidação do débito</summary>
+            <table class="tabela-consolidacao" aria-label="Tabela de consolidação do débito acumulado">
+              <colgroup>
+                <col class="col-descricao" />
+                <col class="col-percentual" />
+                <col class="col-valores" />
+              </colgroup>
+              <tbody id="tbodyConsolidacaoAcumulado"></tbody>
+            </table>
+          </details>
 
           <div class="acoes-pdf no-print acoes-pdf-individual">
             <button type="button" class="btn btn-primary" id="btnGerarPdfTcfaAcumulado">Gerar PDF</button>
@@ -2137,7 +2184,6 @@
     let pagamentosMemoriaPrincipal = [];
     let debitoMemoriaPagamentos = '';
     let sequenciaPagamentoManual = 0;
-    let linhaResumoPagamentos = null;
     const consolidacoesRecolhidas = new Set();
     let uploadAtualizacaoPendente = false;
     let indiceAtualizacaoUploadPendente = null;
@@ -2486,7 +2532,7 @@
               renderizarAtualizacoes();
               return false;
             }
-            atualizado.tituloSecao = antigo.tituloSecao || `Consolidação ${String(i + 2).padStart(2, '0')}`;
+            atualizado.tituloSecao = antigo.tituloSecao || `Atualização ${String(i + 2).padStart(2, '0')}`;
             atualizado.reprocessamentoPendente = false;
             atualizado.reprocessamentoOrigemIndice = null;
             const assinaturaNova = assinaturaAtualizacao(atualizado);
@@ -2723,6 +2769,7 @@
       const conteudoAcumulado = document.getElementById('conteudoTcfaAcumulado');
       if (tbody) tbody.innerHTML = '';
       if (corpoConsolidacao) corpoConsolidacao.innerHTML = '';
+      document.getElementById('tbodyDadosDebitoAcumulado').replaceChildren();
       if (msgAcumulado) msgAcumulado.style.display = 'block';
       if (conteudoAcumulado) conteudoAcumulado.style.display = 'none';
       const acoesAcumulado = document.getElementById('acoesAtualizacaoAcumulado');
@@ -2739,6 +2786,7 @@
       debitoMemoriaPagamentos = '';
       sequenciaPagamentoManual = 0;
       consolidacoesRecolhidas.clear();
+      document.querySelectorAll('details.secao-atualizacao').forEach(secao => { secao.open = true; });
       sincronizarConsolidacoesRetrateis();
       renderizarAtualizacoes();
       uploadAtualizacaoPendente = false;
@@ -3518,7 +3566,6 @@
       if (modoDataConsolidacaoSelecionado('acumulado') === 'outra' && el && el.value.trim() && !ensureInputDate(el)) return;
       dadosTcfaAcumulado.modoDataConsolidacao = modoDataConsolidacaoSelecionado('acumulado');
       dadosTcfaAcumulado.dataConsolidacao = valorCampo('dataConsolidacaoAcumulado');
-      atualizarTituloComposicaoAcumulado();
       if (['correcao', 'multa', 'selic'].some(tipo => modoComposicaoAcumulado(tipo) === 'automatico')) {
         await atualizarPercentuaisAutomaticosAcumuladoSeNecessario({ mostrarAviso: true });
       }
@@ -3673,20 +3720,12 @@
       return numeroParaPercentual(Number(n || 0));
     }
 
-    function atualizarTituloComposicaoAcumulado() {
-      const titulo = document.getElementById('tituloComposicaoAcumulado');
-      if (!titulo) return;
-      const data = String(dadosTcfaAcumulado?.dataConsolidacao || '').trim();
-      titulo.textContent = data ? `Composição do débito em ${data}` : 'Composição do débito';
-    }
-
     function renderizarTcfaAcumulado() {
       preservarFocoDosCriterios(redesenharTcfaAcumulado);
     }
 
     function redesenharTcfaAcumulado() {
       if (!dadosTcfaAcumulado) return;
-      atualizarTituloComposicaoAcumulado();
       normalizarTodasLinhasComposicaoManual();
       selecionarModoComposicaoAcumulado('correcao', modoCorrecaoAcumulado);
       selecionarModoComposicaoAcumulado('multa', modoMultaAcumulado);
@@ -3743,8 +3782,8 @@
       `;
       tbody.appendChild(trTotal);
 
+      document.getElementById('tbodyDadosDebitoAcumulado').innerHTML = montarHtmlDadosDebitoAcumulado();
       corpoConsolidacao.innerHTML = montarHtmlConsolidacaoAcumulado();
-      if (indiceUltimaConsolidacaoVisivel() < 0) renderizarResumoPagamentos();
       bindCamposConsolidacaoAcumulado();
       bindCamposPercentuaisComposicao();
       atualizarEstadoPercentuaisComposicaoAcumulado();
@@ -3753,10 +3792,15 @@
       atualizarEstadoBotaoPagamento();
     }
 
-    function montarHtmlConsolidacaoAcumulado() {
+    function montarHtmlDadosDebitoAcumulado() {
       return `
         <tr class="linha-topo"><th>Nº do débito acumulado:</th><td class="valor" colspan="2"><input id="numeroDebitoAcumulado" class="campo-tabela campo-numero" type="text" inputmode="numeric" placeholder="opcional" autocomplete="off" value="${onlyDigits(dadosTcfaAcumulado?.numeroDebito || '')}"></td></tr>
         <tr class="linha-topo"><th>Consolidação do débito em (data):</th><td class="valor" colspan="2"><input id="dataConsolidacaoAcumulado" class="campo-tabela campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" value="${escapeHtml(dadosTcfaAcumulado?.dataConsolidacao || '')}"></td></tr>
+      `;
+    }
+
+    function montarHtmlConsolidacaoAcumulado() {
+      return `
         <tr><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>
         <tr class="linha-destaque"><td class="rotulo">Valor Principal</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorPrincipal" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorPrincipal || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(-)Somatório da amortização</td><td class="percentual percentual-vazio">-</td><td class="valor"><input id="acumSomatorioAmortizacao" class="campo-tabela campo-moeda-acum" type="text" inputmode="numeric" value="${numeroParaMoeda(dadosTcfaAcumulado?.somatorioAmortizacao || 0)}"></td></tr>
@@ -5003,7 +5047,7 @@
     // Não existe mais bloco independente abaixo da tabela.
     function campoPodeReceberFoco(campo) {
       return campo && !campo.disabled && !campo.readOnly && campo.tabIndex >= 0 &&
-        campo.getClientRects().length > 0 && !campo.closest('[hidden], [aria-hidden="true"]');
+        campo.getClientRects().length > 0 && !campo.closest('[hidden], [aria-hidden="true"], details:not([open])');
     }
 
     function focarCampoEquivalente(campo) {
@@ -5178,7 +5222,7 @@
       }
     }
     function atualizarPainelPrincipalCriterios() {
-      const tabela = document.querySelector('#areaTabelaSimples table.tabela-consolidacao');
+      const tabela = document.querySelector('#areaTabelaSimples table.tabela-consolidacao:not(.tabela-dados-debito)');
       if (tabela) preservarFocoDosCriterios(() => renderizarIndicesEmTabela(tabela, 'principal-simples'));
       atualizarBloqueiosCorrecaoPrincipal();
     }
@@ -5528,7 +5572,6 @@
       if (tipo === 'acumulado' && dadosTcfaAcumulado) {
         dadosTcfaAcumulado.modoDataConsolidacao = modo === 'outra' ? 'outra' : 'atual';
         dadosTcfaAcumulado.dataConsolidacao = obterValorDataConsolidacao('acumulado');
-        atualizarTituloComposicaoAcumulado();
       }
     }
 
@@ -6452,7 +6495,7 @@
         encargos: reducaoRubricaPagamento(origem, dados, '(+)Encargos Legais')
       };
       dados.dataConsolidacao = data;
-      dados.tituloSecao = `Consolidação ${String((dados._indicePG || 0) + 2).padStart(2, '0')}`;
+      dados.tituloSecao = `Atualização ${String((dados._indicePG || 0) + 2).padStart(2, '0')}`;
       delete dados._indicePG;
       dados.statusMemoria = 'vazio';
       dados.reprocessamentoPendente = false;
@@ -7001,35 +7044,8 @@
     }
 
     function renderizarResumoPagamentos() {
-      const tipo = getTipoDebitoSelecionado();
-      const registros = tipo ? obterResumoPagamentos() : [];
-      if (!registros.length) {
-        linhaResumoPagamentos?.remove();
-        linhaResumoPagamentos = null;
-        return;
-      }
-
-      const ultima = indiceUltimaConsolidacaoVisivel();
-      const acumulado = tipo === 'TCFA_ACUMULADO';
-      const corpo = ultima < 0
-        ? document.querySelector(acumulado ? '#tbodyConsolidacaoAcumulado' : '#corpoConsolidacaoPrincipalSimples .tabela-consolidacao > tbody')
-        : document.querySelector(`#corpoConsolidacaoAtualizacao${ultima} .tabela-atualizacao > tbody`);
-      const linhaData = Array.from(corpo?.rows || []).findLast(linha => linha.classList.contains('linha-topo'));
-      if (!linhaData) return;
-
-      if (!linhaResumoPagamentos) {
-        linhaResumoPagamentos = document.createElement('tr');
-        linhaResumoPagamentos.className = 'linha-resumo-pagamentos';
-        linhaResumoPagamentos.innerHTML = `
-          <td colspan="3">
-            <details class="resumo-pagamentos" open>
-              <summary class="barra-resumo-pagamentos">Resumo dos pagamentos</summary>
-              <div class="rolagem-resumo-pagamentos"></div>
-            </details>
-          </td>`;
-      }
-
-      linhaResumoPagamentos.querySelector('.rolagem-resumo-pagamentos').innerHTML = `
+      const registros = obterResumoPagamentos();
+      const tabela = registros.length ? `
         <table aria-label="Resumo dos pagamentos">
           <thead><tr>${colunasResumoPagamentos.map(coluna => `<th scope="col">${coluna}</th>`).join('')}</tr></thead>
           <tbody>${registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
@@ -7037,8 +7053,14 @@
           <tfoot><tr><th colspan="2" scope="row">Total</th>${valoresTotaisResumoPagamentos(registros).map(valor =>
             `<td>${valor}</td>`).join('')}</tr></tfoot>
         </table>
-        ${registros.some(item => item.encargos == null || item.correcaoMonetaria == null) ? `<small>${notaRubricasNaoDiscriminadas}</small>` : ''}`;
-      if (linhaResumoPagamentos.previousElementSibling !== linhaData) linhaData.after(linhaResumoPagamentos);
+        ${registros.some(item => item.encargos == null || item.correcaoMonetaria == null) ? `<small>${notaRubricasNaoDiscriminadas}</small>` : ''}` : '';
+      const tipo = getTipoDebitoSelecionado();
+      const areaAtiva = document.getElementById(tipo === 'TCFA_ACUMULADO' ? 'areaTcfaAcumulado' : 'areaTabelaSimples');
+      document.querySelectorAll('[data-resumo-pagamentos]').forEach(secao => {
+        secao.hidden = !tipo || !registros.length || !areaAtiva?.contains(secao);
+        secao.querySelector('.rolagem-resumo-pagamentos').innerHTML = secao.hidden ? '' : tabela;
+        if (secao.hidden) secao.open = true;
+      });
     }
 
     function incluirPagamentosSelecionados() {
@@ -7619,7 +7641,7 @@
           dados.modoMultaAcumulado = 'automatico';
           dados.modoSelicAcumulado = 'automatico';
         }
-        dados.tituloSecao = `Consolidação ${String(simulacoesAdicionais.length + 2).padStart(2, '0')}`;
+        dados.tituloSecao = `Atualização ${String(simulacoesAdicionais.length + 2).padStart(2, '0')}`;
         dados.statusMemoria = dados.statusMemoria || 'vazio';
         simulacoesAdicionais.push(dados);
         renderizarAtualizacoes();
@@ -7878,12 +7900,12 @@
         registrarReferenciaMemoriaAtualizacao(dados);
         const criandoNovaConsolidacao = indiceDestino === null || !simulacoesAdicionais[indiceDestino];
         if (indiceDestino !== null && simulacoesAdicionais[indiceDestino]) {
-          dados.tituloSecao = simulacoesAdicionais[indiceDestino].tituloSecao || `Consolidação ${String(indiceDestino + 2).padStart(2, '0')}`;
+          dados.tituloSecao = simulacoesAdicionais[indiceDestino].tituloSecao || `Atualização ${String(indiceDestino + 2).padStart(2, '0')}`;
           dados._etapaPagamento = simulacoesAdicionais[indiceDestino]?._etapaPagamento;
           simulacoesAdicionais[indiceDestino] = dados;
           marcarAtualizacoesPosterioresParaReprocessar(indiceDestino);
         } else {
-          dados.tituloSecao = `Consolidação ${String(simulacoesAdicionais.length + 2).padStart(2, '0')}`;
+          dados.tituloSecao = `Atualização ${String(simulacoesAdicionais.length + 2).padStart(2, '0')}`;
           simulacoesAdicionais.push(dados);
         }
         renderizarAtualizacoes();
@@ -7971,14 +7993,24 @@
       return `<input class="campo-data-consolidacao-editavel campo-data" type="text" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Data da consolidação ${indice + 2}" data-data-consolidacao-atualizacao="1" data-atualizacao="${indice}" value="${escapeHtml(dados.dataConsolidacao || '')}">`;
     }
 
+    function htmlTabelaDadosDebito(dados, indice) {
+      const rotuloNumero = dados.tipoDebito === 'TCFA_ACUMULADO' ? 'Nº do débito acumulado' : 'Nº do débito';
+      return `
+        <table class="tabela-consolidacao tabela-dados-debito" aria-label="Dados do débito">
+          <colgroup><col class="col-descricao" /><col class="col-percentual" /><col class="col-valores" /></colgroup>
+          <tbody>
+            ${dados.numeroDebito ? `<tr class="linha-topo"><th>${rotuloNumero}:</th><td class="valor" colspan="2"><input class="campo-simulado-nao-editavel campo-numero" value="${escapeHtml(dados.numeroDebito)}" readonly></td></tr>` : ''}
+            <tr class="linha-topo"><th>Consolidação do débito em (data):</th><td class="valor" colspan="2">${htmlDataConsolidacaoAtualizacao(dados, indice)}</td></tr>
+          </tbody>
+        </table>`;
+    }
+
     function htmlTabelaConsolidacaoDados(dados, indice = null) {
       const indiceAtualizacao = dados.consolidacaoPG && !dados._etapaPagamento ? null : indice;
       const topo = `
         <table class="tabela-consolidacao tabela-atualizacao" aria-label="Consolidação do débito">
           <colgroup><col class="col-descricao" /><col class="col-percentual" /><col class="col-valores" /></colgroup>
           <tbody>
-            ${dados.numeroDebito ? `<tr class="linha-topo"><th>Nº do débito:</th><td class="valor" colspan="2"><input class="campo-simulado-nao-editavel campo-numero" value="${escapeHtml(dados.numeroDebito)}" readonly></td></tr>` : ''}
-            <tr class="linha-topo"><th>Consolidação do débito em (data):</th><td class="valor" colspan="2">${htmlDataConsolidacaoAtualizacao(dados, indice)}</td></tr>
             <tr><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>`;
       const linhasDados = dados.linhas || [];
       const corpo = linhasDados.map((l, idx) => {
@@ -8093,9 +8125,7 @@
           <td></td><td>${numeroParaMoeda(total.selicValor)}</td>
           <td class="${ehAtualizacao ? 'celula-editavel-composicao' : ''}">${percentualCell({encargosPct: percentualNumeroLinha(dados, 'Encargos Legais')}, -1, 'encargosPct', false)}</td><td>${numeroParaMoeda(total.encargosValor)}</td><td>${numeroParaMoeda(total.valorConsolidado)}</td>
         </tr>`;
-      const dataComposicao = String(dados.dataConsolidacao || '').trim();
       return `
-        <div class="subtitulo-tabela">Composição do débito${dataComposicao ? ` em ${escapeHtml(dataComposicao)}` : ''}</div>
         <div class="tabela-wrapper"><table class="tabela-composicao-acumulado" aria-label="Composição do débito acumulado">
           ${colgroup}
           <thead>
@@ -8886,7 +8916,7 @@
         const assinaturaAntes = assinaturaAtualizacao(dadosAtuais);
         const dadosReprocessados = await criarAtualizacaoReprocessadaConformeModo(dadosAtuais, indice);
         if (!dadosReprocessados) return;
-        dadosReprocessados.tituloSecao = dadosAtuais.tituloSecao || `Consolidação ${String(indice + 2).padStart(2, '0')}`;
+        dadosReprocessados.tituloSecao = dadosAtuais.tituloSecao || `Atualização ${String(indice + 2).padStart(2, '0')}`;
         dadosReprocessados.reprocessamentoPendente = false;
         dadosReprocessados.reprocessamentoOrigemIndice = null;
         const assinaturaDepois = assinaturaAtualizacao(dadosReprocessados);
@@ -9077,7 +9107,7 @@
             if (inicio) linha.percentual = `De: ${inicio} até ${novaData}: ${periodo.percentual}`;
           }
         }
-        recalculada.tituloSecao = original.tituloSecao || `Consolidação ${String(indice + 2).padStart(2, '0')}`;
+        recalculada.tituloSecao = original.tituloSecao || `Atualização ${String(indice + 2).padStart(2, '0')}`;
         recalculada.reprocessamentoPendente = false;
         recalculada.reprocessamentoOrigemIndice = null;
         atualizarStatusMemoriaAtualizacaoConformeDados(recalculada);
@@ -9148,20 +9178,33 @@
       const tipo = getTipoDebitoSelecionado();
       const containerSimples = document.getElementById('areaAtualizacoesSimples');
       const containerAcum = document.getElementById('areaAtualizacoesAcumulado');
-      if (containerSimples) containerSimples.innerHTML = '';
-      if (containerAcum) containerAcum.innerHTML = '';
       const container = tipo === 'TCFA_ACUMULADO' ? containerAcum : containerSimples;
       if (!container) return;
+      const secoesRecolhidas = new Set(
+        [...container.querySelectorAll('[data-secao-atualizacao]:not([open])')].map(secao => secao.dataset.secaoAtualizacao)
+      );
+      const containerInativo = container === containerSimples ? containerAcum : containerSimples;
+      if (containerInativo) containerInativo.replaceChildren();
       atualizarLinhaTempoPagamentos();
       let numeroVisivel = 1;
       container.innerHTML = simulacoesAdicionais.map((dados, idx) => {
         if (dados._etapaPagamento?.oculta) return '';
         const numero = String(++numeroVisivel).padStart(2, '0');
         const editarEtapa = !dados.consolidacaoPG || dados._etapaPagamento;
+        const composicao = dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, editarEtapa ? idx : null) : '';
+        const secao = (titulo, conteudo, resumo = false) => {
+          const chave = `${idx}:${titulo}`;
+          return `
+            <details class="secao-atualizacao" data-secao-atualizacao="${chave}" ${secoesRecolhidas.has(chave) ? '' : 'open'}
+              ${resumo ? 'data-resumo-pagamentos hidden' : ''}>
+              <summary class="subtitulo-tabela">${titulo}</summary>
+              ${conteudo}
+            </details>`;
+        };
         return `
         <div class="bloco-atualizacao" data-atualizacao="${idx}">
           <button type="button" class="subtitulo-atualizacao botao-consolidacao-retratil" data-cabecalho-consolidacao="atualizacao-${idx}" aria-controls="corpoConsolidacaoAtualizacao${idx}" aria-expanded="true">
-            <span aria-hidden="true"></span><span>${escapeHtml(`Consolidação ${numero}${dados._etapaPagamento?.antes ? ' · Antes do pagamento' : ''}`)}</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
+            <span aria-hidden="true"></span><span>${escapeHtml(`Atualização ${numero}${dados._etapaPagamento?.antes ? ' · Antes do pagamento' : ''}`)}</span><span class="seta-consolidacao" aria-hidden="true">▼</span>
           </button>
           <div id="corpoConsolidacaoAtualizacao${idx}" class="corpo-consolidacao-retratil">
           <div class="painel-upload-memoria painel-upload-atualizacao no-print">
@@ -9171,10 +9214,10 @@
               <button type="button" class="btn btn-reprocessar ${atualizacaoTemReprocessamentoPendente(dados, idx) ? 'pendente-reprocessamento' : ''}" data-reprocessar-atualizacao="${idx}">Reprocessar Cálculos 🔁</button>
             </div>
           </div>
-          ${dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, editarEtapa ? idx : null) : ''}
-          ${dados.tipoDebito === 'TCFA_ACUMULADO' ? '<div class="subtitulo-tabela">Consolidação do débito</div>' : ''}
-          ${htmlTabelaConsolidacaoDados(dados, idx)}
-          ${htmlEdicaoValorPagamentoSimulado(dados, idx)}
+          ${secao('Dados do débito', htmlTabelaDadosDebito(dados, idx))}
+          ${secao('Resumo dos pagamentos', '<div class="rolagem-resumo-pagamentos"></div>', true)}
+          ${composicao ? secao('Composição do débito', composicao) : ''}
+          ${secao('Consolidação do débito', htmlTabelaConsolidacaoDados(dados, idx) + htmlEdicaoValorPagamentoSimulado(dados, idx))}
           <button type="button" class="btn btn-primary btn-pdf-atualizacao" data-pdf-atualizacao="${idx}">Gerar PDF</button>
           <div class="limpar-flutuacao"></div>
           </div>
@@ -9317,7 +9360,7 @@
       const numero = 1 + simulacoesAdicionais.slice(0, indice + 1).filter(d => !d._etapaPagamento?.oculta).length;
       const resumoPagamentos = indice === indiceUltimaConsolidacaoVisivel()
         ? obterResumoPagamentos() : null;
-      await gerarPdfDados({ ...dados, resumoPagamentos, tituloSecao: `Consolidação ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
+      await gerarPdfDados({ ...dados, resumoPagamentos, tituloSecao: `Atualização ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
     }
 
     let selecaoPdfConsolidado = null;
@@ -9329,7 +9372,7 @@
     function prepararSimulacoesSelecionadasPdf(simulacoes, indices, resumoPagamentos) {
       const selecionadas = indices.map((indice, posicao) => ({
         ...simulacoes[indice],
-        tituloSecao: `Consolidação ${String(posicao + 1).padStart(2, '0')}`,
+        tituloSecao: `Atualização ${String(posicao + 1).padStart(2, '0')}`,
         _mostrarTituloSecao: true
       }));
       if (selecionadas.length) selecionadas.at(-1).resumoPagamentos = resumoPagamentos;
@@ -9337,7 +9380,7 @@
     }
 
     function acaoVisualDuranteSelecaoPdf(elemento) {
-      return elemento.closest?.('[data-cabecalho-consolidacao], [data-exibir-consolidacoes], #linhaTempoPagamentos button, .barra-resumo-pagamentos');
+      return elemento.closest?.('[data-cabecalho-consolidacao], [data-exibir-consolidacoes], #linhaTempoPagamentos button, .subtitulo-tabela');
     }
 
     function bloquearEdicoesDuranteSelecaoPdf(evento) {
@@ -9781,7 +9824,7 @@
         }
 
         if (mostrarTituloSecao || dadosItem._mostrarTituloSecao) {
-          const tituloSecao = dadosItem.tituloSecao || (indiceSimulacao === 0 ? 'Consolidação 01' : `Consolidação ${String(indiceSimulacao + 1).padStart(2, '0')}`);
+          const tituloSecao = dadosItem.tituloSecao || (indiceSimulacao === 0 ? 'Atualização 01' : `Atualização ${String(indiceSimulacao + 1).padStart(2, '0')}`);
           garantirEspaco(alturaLinha + 8);
           // Barra de cada Consolidação no mesmo verde do item ativo do menu (#1F6F54).
           // Preserva o azul do cabeçalho institucional e os demais tons das tabelas.
