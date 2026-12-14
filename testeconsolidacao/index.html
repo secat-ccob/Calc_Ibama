@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_126 -->
+  <!-- Versão: simulador_consolidacao_debito_v_127 -->
 
   <style>
     :root {
@@ -6936,7 +6936,7 @@
       'Número do pagamento', 'Data do pagamento', 'Valor pago (R$)', 'Correção monetária', 'Multa', 'Juros', 'Selic', 'Encargos', 'Amortização'
     ];
     const camposMonetariosResumo = ['valor', 'correcaoMonetaria', 'multa', 'juros', 'selic', 'encargos', 'amortizacao'];
-    const notaRubricasNaoDiscriminadas = 'O traço indica valores não discriminados na memória. O total soma os valores informados.';
+    const notaRubricasNaoDiscriminadas = 'Apenas os valores discriminados na memória ou que puderam ser calculados e confirmados automaticamente são mostrados no resumo dos pagamentos.';
 
     function chaveNumeroPagamento(numero) {
       return String(numero).trim().replace(/^0+(?=\d)/, '');
@@ -6955,6 +6955,7 @@
       const data = String.raw`\d{2}/\d{2}/\d{4}`;
       const dinheiro = String.raw`-?[\d.]+,\d{2}`;
       const rubrica = `(${dinheiro}|[–—-])`;
+      const valorRubrica = texto => /^[-–—]$/.test(texto) ? null : moedaParaNumero(texto);
       const linhaPagamento = new RegExp(
         String.raw`^.+?\s+\d+\s+(?:${data}|[–—-])\s+(${data})\s+(?:R\$\s*)?(${dinheiro})\s+`
         + Array(4).fill(rubrica).join(String.raw`\s+`)
@@ -6973,8 +6974,8 @@
         const valor = moedaParaNumero(pago);
         if (!parseDataPtBr(dataPagamento) || !(valor > 0)) continue;
         registros.push({numero, data: dataPagamento, valor,
-          multa: moedaParaNumero(multa), juros: moedaParaNumero(juros),
-          selic: moedaParaNumero(selic), amortizacao: moedaParaNumero(amortizacao)});
+          multa: valorRubrica(multa), juros: valorRubrica(juros),
+          selic: valorRubrica(selic), amortizacao: valorRubrica(amortizacao)});
       }
       return unirRegistrosPagamento(registros);
     }
@@ -7030,6 +7031,10 @@
       return simulacoesAdicionais.findLastIndex(dados => !dados._etapaPagamento?.oculta);
     }
 
+    function resumoPagamentosTemValoresAusentes(registros) {
+      return registros.some(item => camposMonetariosResumo.some(campo => item[campo] == null));
+    }
+
     function valoresLinhaResumoPagamento(item) {
       const valores = camposMonetariosResumo.map(campo =>
         item[campo] == null ? '-' : numeroParaMoeda(item[campo]));
@@ -7053,7 +7058,7 @@
           <tfoot><tr><th colspan="2" scope="row">Total</th>${valoresTotaisResumoPagamentos(registros).map(valor =>
             `<td>${valor}</td>`).join('')}</tr></tfoot>
         </table>
-        ${registros.some(item => item.encargos == null || item.correcaoMonetaria == null) ? `<small>${notaRubricasNaoDiscriminadas}</small>` : ''}` : '';
+        ${resumoPagamentosTemValoresAusentes(registros) ? `<small>${notaRubricasNaoDiscriminadas}</small>` : ''}` : '';
       const tipo = getTipoDebitoSelecionado();
       const areaAtiva = document.getElementById(tipo === 'TCFA_ACUMULADO' ? 'areaTcfaAcumulado' : 'areaTabelaSimples');
       document.querySelectorAll('[data-resumo-pagamentos]').forEach(secao => {
@@ -9773,9 +9778,8 @@
 
       const alturaResumo = 16;
 
-      function desenharResumoPagamentosPdf(registros) {
+      function desenharResumoPagamentosPdf(registros, incluirNota) {
         const larguras = [90, 86, 57, 75, 36, 36, 36, 42, tabelaLargura - 458];
-        const incluirNota = registros.some(item => item.encargos == null || item.correcaoMonetaria == null);
 
         function desenharLinha(valores, cabecalho = false, total = false) {
           const largurasDaLinha = total ? [larguras[0] + larguras[1], ...larguras.slice(2)] : larguras;
@@ -9813,7 +9817,7 @@
         }
         desenharLinha(['Total', ...valoresTotaisResumoPagamentos(registros)], false, true);
         if (incluirNota) {
-          addText(notaRubricasNaoDiscriminadas, x0, y - 10, 8);
+          addText(notaRubricasNaoDiscriminadas, x0, y - 10, 7.3);
           y -= alturaResumo;
         }
       }
@@ -9941,9 +9945,9 @@
         }
 
         const resumoPagamentos = dadosItem.resumoPagamentos;
+        const incluirNota = resumoPagamentosTemValoresAusentes(resumoPagamentos || []);
         if (resumoPagamentos?.length) {
           const alturaIdentificacao = alturaLinha * (dadosItem.numeroDebito ? 2 : 1);
-          const incluirNota = resumoPagamentos.some(item => item.encargos == null || item.correcaoMonetaria == null);
           const linhasIniciais = resumoPagamentos.length === 1 ? (incluirNota ? 5 : 4) : 3;
           garantirEspaco(alturaIdentificacao + 8 + alturaResumo * linhasIniciais);
         }
@@ -9962,7 +9966,7 @@
 
         if (resumoPagamentos?.length) {
           y -= 8;
-          desenharResumoPagamentosPdf(resumoPagamentos);
+          desenharResumoPagamentosPdf(resumoPagamentos, incluirNota);
           y -= 8;
         }
 
