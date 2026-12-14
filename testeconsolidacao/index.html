@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_131 -->
+  <!-- Versão: simulador_consolidacao_debito_v_132 -->
 
   <style>
     :root {
@@ -1140,12 +1140,15 @@
     .opcoes-exibicao-pagamento label input[type="radio"] { margin:0; flex:none; }
     .linha-data-exibicao #dataFinalPagamentos { flex:none; }
     .linha-data-exibicao .recomendacao-exibicao { color:#36564a; font-size:12px; }
-    .rolagem-resumo-pagamentos { overflow-x:auto; }
-    .rolagem-resumo-pagamentos table { width:100%; border-collapse:collapse; font-size:12px; }
-    .rolagem-resumo-pagamentos th, .rolagem-resumo-pagamentos td {
-      border:1px solid #777; padding:4px 6px; white-space:nowrap; text-align:center;
+    .secao-atualizacao[data-resumo-pagamentos] { --largura-minima-resumo:920px; overflow-x:auto; }
+    .rolagem-resumo-pagamentos table {
+      width:100%; min-width:var(--largura-minima-resumo); table-layout:fixed; border-collapse:collapse; font-size:12px;
     }
-    .rolagem-resumo-pagamentos th { background:#d9d9d9; }
+    .rolagem-resumo-pagamentos th, .rolagem-resumo-pagamentos td {
+      border:1px solid #777; padding:4px 6px; overflow-wrap:anywhere; text-align:center;
+    }
+    .rolagem-resumo-pagamentos th, .rolagem-resumo-pagamentos tfoot td,
+    .tabela-consolidacao .linha-cabecalho-consolidacao th { background:#d9d9d9; }
     .rolagem-resumo-pagamentos tfoot th[scope="row"] { text-align:right; }
     .rolagem-resumo-pagamentos tfoot td { font-weight:bold; }
     .aviso-data-pagamentos { margin:0 0 12px; font-size:13px; color:#1f4e79; }
@@ -1391,6 +1394,17 @@
     .subtitulo-tabela::after { content:'▲' / ''; }
     .secao-atualizacao[open] > .subtitulo-tabela::after { content:'▼' / ''; }
     .subtitulo-tabela:focus-visible { outline:2px solid #4CAF50; outline-offset:-2px; }
+    [data-resumo-pagamentos] > .subtitulo-tabela {
+      position:relative;
+      grid-template-columns:var(--largura-grupo-resumo) minmax(0, 1fr);
+      gap:0;
+      padding:0;
+    }
+    [data-resumo-pagamentos][open] > .subtitulo-tabela { min-width:var(--largura-minima-resumo); }
+    [data-resumo-pagamentos] > .subtitulo-tabela::before { content:none; }
+    [data-resumo-pagamentos] > .subtitulo-tabela::after { position:absolute; inset-inline-end:10px; top:50%; transform:translateY(-50%); }
+    [data-resumo-pagamentos] > .subtitulo-tabela > span { padding:8px 10px; }
+    [data-resumo-pagamentos] > .subtitulo-tabela > span + span { border-inline-start:1px solid #ffffff80; padding-inline:24px; }
     .secao-atualizacao > .tabela-wrapper { margin-bottom:0; }
 
     .tabela-wrapper {
@@ -1845,7 +1859,7 @@
           </table>
         </details>
         <details class="secao-atualizacao" open data-resumo-pagamentos hidden>
-          <summary class="subtitulo-tabela">Resumo dos pagamentos</summary>
+          <summary class="subtitulo-tabela"><span>Resumo dos pagamentos</span> <span>Distribuição dos pagamentos</span></summary>
           <div class="rolagem-resumo-pagamentos"></div>
         </details>
         <details class="secao-atualizacao" open>
@@ -1857,7 +1871,7 @@
               <col class="col-valores" />
             </colgroup>
             <tbody>
-              <tr>
+              <tr class="linha-cabecalho-consolidacao">
                 <th class="rotulo">Descrição</th>
                 <th class="percentual">Percentual</th>
                 <th class="valor">Valores</th>
@@ -2027,7 +2041,7 @@
             </table>
           </details>
           <details class="secao-atualizacao" open data-resumo-pagamentos hidden>
-            <summary class="subtitulo-tabela">Resumo dos pagamentos</summary>
+            <summary class="subtitulo-tabela"><span>Resumo dos pagamentos</span> <span>Distribuição dos pagamentos</span></summary>
             <div class="rolagem-resumo-pagamentos"></div>
           </details>
           <details class="secao-atualizacao" open>
@@ -3801,7 +3815,7 @@
 
     function montarHtmlConsolidacaoAcumulado() {
       return `
-        <tr><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>
+        <tr class="linha-cabecalho-consolidacao"><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>
         <tr class="linha-destaque"><td class="rotulo">Valor Principal</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorPrincipal" class="campo-tabela" type="text" value="${numeroParaMoeda(dadosTcfaAcumulado?.valorPrincipal || 0)}" readonly tabindex="-1"></td></tr>
         <tr class="linha-comum"><td class="rotulo">(-)Somatório da amortização</td><td class="percentual percentual-vazio">-</td><td class="valor"><input id="acumSomatorioAmortizacao" class="campo-tabela campo-moeda-acum" type="text" inputmode="numeric" value="${numeroParaMoeda(dadosTcfaAcumulado?.somatorioAmortizacao || 0)}"></td></tr>
         <tr class="linha-destaque"><td class="rotulo">(=)Valor pós-amortização</td><td class="percentual percentual-vazio">-</td><td class="valor valor-nao-editavel"><input id="acumValorPosAmortizacao" class="campo-tabela" type="text" value="${numeroParaMoeda(roundMoneyValue(Number(dadosTcfaAcumulado?.valorPrincipal || 0) - Number(dadosTcfaAcumulado?.somatorioAmortizacao || 0)))}" readonly tabindex="-1"></td></tr>
@@ -6936,6 +6950,12 @@
     const colunasResumoPagamentos = [
       'Nº do pagamento', 'Data do pagamento', 'GRU', 'Desconto', 'Valor pago (R$)', 'Correção', 'Multa', 'Juros', 'Selic', 'Encargos', 'Amortização'
     ];
+    const tituloDistribuicaoPagamentos = 'Distribuição dos pagamentos';
+    const numeroColunasIdentificacaoPagamento = 5;
+    const largurasColunasResumoPagamentos = [71, 76, 45, 45, 60, 41, 31, 31, 31, 39, 41.28];
+    const larguraTotalResumoPagamentos = largurasColunasResumoPagamentos.reduce((soma, largura) => soma + largura, 0);
+    const larguraIdentificacaoPagamento = largurasColunasResumoPagamentos.slice(0, numeroColunasIdentificacaoPagamento)
+      .reduce((soma, largura) => soma + largura, 0);
     const camposMonetariosResumo = ['gru', 'desconto', 'valor', 'correcaoMonetaria', 'multa', 'juros', 'selic', 'encargos', 'amortizacao'];
     const notaRubricasNaoDiscriminadas = 'Apenas os valores discriminados na memória ou que puderam ser calculados e confirmados automaticamente são mostrados no resumo dos pagamentos.';
 
@@ -7201,6 +7221,8 @@
       const registros = obterResumoPagamentos();
       const tabela = registros.length ? `
         <table aria-label="Resumo dos pagamentos">
+          <colgroup>${largurasColunasResumoPagamentos.map(largura =>
+            `<col style="width:${largura / larguraTotalResumoPagamentos * 100}%">`).join('')}</colgroup>
           <thead><tr>${colunasResumoPagamentos.map(coluna => `<th scope="col">${coluna}</th>`).join('')}</tr></thead>
           <tbody>${registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
             .map(valor => `<td>${escapeHtml(valor)}</td>`).join('')}</tr>`).join('')}</tbody>
@@ -7212,6 +7234,7 @@
       const areaAtiva = document.getElementById(tipo === 'TCFA_ACUMULADO' ? 'areaTcfaAcumulado' : 'areaTabelaSimples');
       document.querySelectorAll('[data-resumo-pagamentos]').forEach(secao => {
         secao.hidden = !tipo || !registros.length || !areaAtiva?.contains(secao);
+        secao.style.setProperty('--largura-grupo-resumo', `${larguraIdentificacaoPagamento / larguraTotalResumoPagamentos * 100}%`);
         secao.querySelector('.rolagem-resumo-pagamentos').innerHTML = secao.hidden ? '' : tabela;
         if (secao.hidden) secao.open = true;
       });
@@ -8165,7 +8188,7 @@
         <table class="tabela-consolidacao tabela-atualizacao" aria-label="Consolidação do débito">
           <colgroup><col class="col-descricao" /><col class="col-percentual" /><col class="col-valores" /></colgroup>
           <tbody>
-            <tr><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>`;
+            <tr class="linha-cabecalho-consolidacao"><th class="rotulo">Descrição</th><th class="percentual">Percentual</th><th class="valor">Valores</th></tr>`;
       const linhasDados = dados.linhas || [];
       const corpo = linhasDados.map((l, idx) => {
         const descricaoNormalizada = normalizarTextoBusca(l.descricao || '');
@@ -9351,7 +9374,7 @@
           return `
             <details class="secao-atualizacao" data-secao-atualizacao="${chave}" ${secoesRecolhidas.has(chave) ? '' : 'open'}
               ${resumo ? 'data-resumo-pagamentos hidden' : ''}>
-              <summary class="subtitulo-tabela">${titulo}</summary>
+              <summary class="subtitulo-tabela">${resumo ? `<span>${titulo}</span> <span>${tituloDistribuicaoPagamentos}</span>` : titulo}</summary>
               ${conteudo}
             </details>`;
         };
@@ -9933,7 +9956,8 @@
       const alturaResumo = 16;
 
       function desenharResumoPagamentosPdf(registros, incluirNota) {
-        const larguras = [71, 76, 45, 45, 60, 41, 31, 31, 31, 39, tabelaLargura - 470];
+        const larguras = largurasColunasResumoPagamentos.map(largura => largura * tabelaLargura / larguraTotalResumoPagamentos);
+        const larguraIdentificacao = larguraIdentificacaoPagamento * tabelaLargura / larguraTotalResumoPagamentos;
 
         function desenharLinha(valores, cabecalho = false, total = false) {
           const largurasDaLinha = total ? [larguras[0] + larguras[1], ...larguras.slice(2)] : larguras;
@@ -9943,7 +9967,7 @@
             const tamanho = cabecalho ? 7.5 : 8;
             const negrito = cabecalho || total;
             const larguraTexto = estimarLarguraTextoPDF(String(valor), tamanho, negrito);
-            celula(x, y, largura, alturaResumo, cabecalho || total ? '0.88' : '0.97', valor, {
+            celula(x, y, largura, alturaResumo, cabecalho || total ? '0.85' : '0.97', valor, {
               alinhamento: total && i === 0 ? 'right' : 'center',
               tamanho: larguraTexto > largura - 6 ? tamanho * (largura - 6) / larguraTexto : tamanho,
               negrito
@@ -9954,7 +9978,10 @@
         }
 
         function desenharCabecalho() {
-          celula(x0, y, tabelaLargura, alturaResumo, '0.84', 'Resumo dos pagamentos', {alinhamento: 'center', negrito: true});
+          const estiloGrupo = {alinhamento: 'center', negrito: true};
+          celula(x0, y, larguraIdentificacao, alturaResumo, '0.84', 'Resumo dos pagamentos', estiloGrupo);
+          celula(x0 + larguraIdentificacao, y, tabelaLargura - larguraIdentificacao, alturaResumo, '0.84',
+            tituloDistribuicaoPagamentos, estiloGrupo);
           y -= alturaResumo;
           desenharLinha(colunasResumoPagamentos, true);
         }
@@ -10128,9 +10155,9 @@
         }
 
         garantirEspaco(alturaLinha);
-        celula(x0, y, colunas[0], alturaLinha, '0.97', 'Descrição', { negrito: true });
-        celula(x0 + colunas[0], y, colunas[1], alturaLinha, '0.97', 'Percentual', { negrito: true, alinhamento: 'center' });
-        celula(x0 + colunas[0] + colunas[1], y, colunas[2], alturaLinha, '0.97', 'Valores', { negrito: true, alinhamento: 'right' });
+        celula(x0, y, colunas[0], alturaLinha, '0.85', 'Descrição', { negrito: true });
+        celula(x0 + colunas[0], y, colunas[1], alturaLinha, '0.85', 'Percentual', { negrito: true, alinhamento: 'center' });
+        celula(x0 + colunas[0] + colunas[1], y, colunas[2], alturaLinha, '0.85', 'Valores', { negrito: true, alinhamento: 'right' });
         y -= alturaLinha;
 
         function desenharCorrecaoMonetariaAgrupadaPDF(linhaCorrecao, linhaAmortizacao, linhaSaldo) {
