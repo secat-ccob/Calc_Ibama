@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_134 -->
+  <!-- Versão: simulador_consolidacao_debito_v_135 -->
 
   <style>
     :root {
@@ -1142,7 +1142,7 @@
     .linha-data-exibicao .recomendacao-exibicao { color:#36564a; font-size:12px; }
     .secao-atualizacao[data-resumo-pagamentos] { --largura-minima-resumo:920px; overflow-x:auto; }
     .rolagem-resumo-pagamentos table {
-      width:100%; min-width:var(--largura-minima-resumo); table-layout:fixed; border-collapse:collapse; font-size:12px;
+      width:100%; min-width:var(--largura-minima-resumo); table-layout:auto; border-collapse:collapse; font-size:12px;
     }
     .rolagem-resumo-pagamentos th, .rolagem-resumo-pagamentos td {
       border:1px solid #777; padding:4px 6px; overflow-wrap:anywhere; text-align:center;
@@ -1396,7 +1396,7 @@
     .subtitulo-tabela:focus-visible { outline:2px solid #4CAF50; outline-offset:-2px; }
     [data-resumo-pagamentos] > .subtitulo-tabela {
       position:relative;
-      grid-template-columns:var(--largura-grupo-resumo) minmax(0, 1fr);
+      grid-template-columns:var(--largura-grupo-resumo, 58%) minmax(0, 1fr);
       gap:0;
       padding:0;
     }
@@ -7223,12 +7223,26 @@
       });
     }
 
+    function alinharFaixaResumoPagamentos(tabela) {
+      const limite = tabela.tHead.rows[0].cells[numeroColunasIdentificacaoPagamento - 1];
+      const caixaTabela = tabela.getBoundingClientRect();
+      if (!caixaTabela.width) return;
+      const larguraGrupo = (limite.getBoundingClientRect().right - caixaTabela.left) / caixaTabela.width;
+      tabela.closest('[data-resumo-pagamentos]').style.setProperty('--largura-grupo-resumo', `${larguraGrupo * 100}%`);
+    }
+
+    const observadorLargurasResumo = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(alteracoes => {
+        const tabelas = new Set(alteracoes.map(({target}) => target.closest('table')));
+        tabelas.forEach(alinharFaixaResumoPagamentos);
+      })
+      : null;
+
     function renderizarResumoPagamentos() {
+      observadorLargurasResumo?.disconnect();
       const registros = obterResumoPagamentos();
       const tabela = registros.length ? `
         <table aria-label="Resumo dos pagamentos">
-          <colgroup>${largurasColunasResumoPagamentos.map(largura =>
-            `<col style="width:${largura / larguraTotalResumoPagamentos * 100}%">`).join('')}</colgroup>
           <thead><tr>${colunasResumoPagamentos.map(coluna => `<th scope="col">${coluna}</th>`).join('')}</tr></thead>
           <tbody>${registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
             .map(valor => `<td>${escapeHtml(valor)}</td>`).join('')}</tr>`).join('')}</tbody>
@@ -7240,9 +7254,18 @@
       const areaAtiva = document.getElementById(tipo === 'TCFA_ACUMULADO' ? 'areaTcfaAcumulado' : 'areaTabelaSimples');
       document.querySelectorAll('[data-resumo-pagamentos]').forEach(secao => {
         secao.hidden = !tipo || !registros.length || !areaAtiva?.contains(secao);
-        secao.style.setProperty('--largura-grupo-resumo', `${larguraIdentificacaoPagamento / larguraTotalResumoPagamentos * 100}%`);
-        secao.querySelector('.rolagem-resumo-pagamentos').innerHTML = secao.hidden ? '' : tabela;
-        if (secao.hidden) secao.open = true;
+        const rolagem = secao.querySelector('.rolagem-resumo-pagamentos');
+        rolagem.innerHTML = secao.hidden ? '' : tabela;
+        if (secao.hidden) {
+          secao.open = true;
+          return;
+        }
+
+        const tabelaVisivel = rolagem.querySelector('table');
+        alinharFaixaResumoPagamentos(tabelaVisivel);
+        observadorLargurasResumo?.observe(tabelaVisivel);
+        const colunasIdentificacao = Array.from(tabelaVisivel.tHead.rows[0].cells).slice(0, numeroColunasIdentificacaoPagamento);
+        colunasIdentificacao.forEach(coluna => observadorLargurasResumo?.observe(coluna));
       });
     }
 
