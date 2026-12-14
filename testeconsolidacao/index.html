@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_122 -->
+  <!-- Versão: simulador_consolidacao_debito_v_125 -->
 
   <style>
     :root {
@@ -1098,10 +1098,6 @@
       border-bottom:1px solid #e1e8e3; cursor:pointer; overflow-wrap:anywhere;
     }
     .lista-selecao-pdf label:last-child { border-bottom:0; }
-    .opcao-resumo-pdf:not([hidden]) {
-      display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:13px;
-      border-top:1px solid #e1e8e3; cursor:pointer;
-    }
     .rodape-selecao-pdf { display:flex; gap:8px; justify-content:flex-end; padding:10px 12px; }
     .btn-lancar-pagamento { white-space: nowrap; }
     .modal-lancamento-pagamento {
@@ -1144,16 +1140,17 @@
     .opcoes-exibicao-pagamento label input[type="radio"] { margin:0; flex:none; }
     .linha-data-exibicao #dataFinalPagamentos { flex:none; }
     .linha-data-exibicao .recomendacao-exibicao { color:#36564a; font-size:12px; }
-    .resumo-pagamentos { margin:12px 0; }
+    .tabela-consolidacao .linha-resumo-pagamentos > td {
+      border:0; padding:8px 0;
+    }
     .barra-resumo-pagamentos {
-      display:flex; align-items:center; gap:8px; padding:8px 12px;
-      background:#e7f0eb; color:#174835; border:1px solid #b9cfc2;
-      border-radius:5px; font-weight:bold; cursor:pointer;
+      padding:8px 12px; background:#e7f0eb; color:#174835;
+      border:1px solid #b9cfc2; border-radius:5px; font-weight:bold; cursor:pointer;
     }
     .resumo-pagamentos table { width:100%; border-collapse:collapse; font-size:12px; }
-    .resumo-pagamentos caption { background:#ddd; padding:5px; font-weight:bold; }
-    .resumo-pagamentos th, .resumo-pagamentos td { border:1px solid #777; padding:4px 6px; white-space:nowrap; }
-    .resumo-pagamentos th, .resumo-pagamentos td { text-align:center; }
+    .resumo-pagamentos th, .resumo-pagamentos td {
+      border:1px solid #777; padding:4px 6px; white-space:nowrap; text-align:center;
+    }
     .resumo-pagamentos tfoot th[scope="row"] { text-align:right; }
     .resumo-pagamentos tfoot td { font-weight:bold; }
     .resumo-pagamentos .rolagem-resumo-pagamentos { overflow-x:auto; margin-top:5px; }
@@ -1185,22 +1182,14 @@
     .linha-taxas-pagamento { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:12px; align-items:end; }
     .linha-taxas-pagamento label { display:grid; gap:3px; }
     .linha-taxas-pagamento input, #dataFinalPagamentos { width:112px; text-align:center; padding:5px; border:1px solid #a9b9b0; border-radius:4px; }
-    .data-pagamento-consolidacao {
-      display:flex;
-      flex-wrap:wrap;
-      align-items:center;
-      column-gap:5px;
-      row-gap:3px;
-      padding:2px 3px;
-      text-align:left;
-      font-size:16px;
-      font-weight:700;
-    }
     .valor-pagamento-editavel {
       display:inline-flex;
       align-items:center;
-      gap:4px;
+      gap:6px;
+      margin:8px 0;
       color:#174f81;
+      font-size:13px;
+      font-weight:700;
       cursor:text;
     }
     .valor-pagamento-editavel input {
@@ -1984,7 +1973,6 @@
           <button type="button" class="btn" id="btnRemoverAtualizacaoSimples">Remover atualização</button>
           <button type="button" class="btn btn-primary" id="btnGerarPdfConsolidadoSimples">Gerar PDF consolidado (todas as simulações)</button>
         </div>
-        <div class="resumo-pagamentos" id="resumoPagamentosSimples" data-resumo-pagamentos hidden></div>
 
 
       </div>
@@ -2097,7 +2085,6 @@
             <button type="button" class="btn" id="btnRemoverAtualizacaoAcumulado">Remover atualização</button>
             <button type="button" class="btn btn-primary" id="btnGerarPdfConsolidadoAcumulado">Gerar PDF consolidado (todas as simulações)</button>
           </div>
-          <div class="resumo-pagamentos" id="resumoPagamentosAcumulado" data-resumo-pagamentos hidden></div>
       </div>
     </section>
   </main>
@@ -2108,9 +2095,6 @@
       <button type="button" class="btn" id="btnFecharSelecaoPdfConsolidado" aria-label="Fechar seleção">×</button>
     </div>
     <div class="lista-selecao-pdf" id="listaSelecaoPdfConsolidado"></div>
-    <label class="opcao-resumo-pdf" id="opcaoResumoPdfConsolidado" hidden>
-      <input type="checkbox" id="exibirResumoPdfConsolidado"> Exibir resumo dos pagamentos
-    </label>
     <div class="rodape-selecao-pdf">
       <button type="button" class="btn" id="btnCancelarSelecaoPdfConsolidado">Cancelar</button>
       <button type="button" class="btn btn-primary" id="btnConfirmarSelecaoPdfConsolidado">Gerar PDF</button>
@@ -2153,7 +2137,7 @@
     let pagamentosMemoriaPrincipal = [];
     let debitoMemoriaPagamentos = '';
     let sequenciaPagamentoManual = 0;
-    let exibirResumoPagamentos = false;
+    let linhaResumoPagamentos = null;
     const consolidacoesRecolhidas = new Set();
     let uploadAtualizacaoPendente = false;
     let indiceAtualizacaoUploadPendente = null;
@@ -2754,7 +2738,6 @@
       pagamentosMemoriaPrincipal = [];
       debitoMemoriaPagamentos = '';
       sequenciaPagamentoManual = 0;
-      exibirResumoPagamentos = false;
       consolidacoesRecolhidas.clear();
       sincronizarConsolidacoesRetrateis();
       renderizarAtualizacoes();
@@ -3761,6 +3744,7 @@
       tbody.appendChild(trTotal);
 
       corpoConsolidacao.innerHTML = montarHtmlConsolidacaoAcumulado();
+      if (indiceUltimaConsolidacaoVisivel() < 0) renderizarResumoPagamentos();
       bindCamposConsolidacaoAcumulado();
       bindCamposPercentuaisComposicao();
       atualizarEstadoPercentuaisComposicaoAcumulado();
@@ -6450,19 +6434,6 @@
       return simulacoesAdicionais.length ? simulacoesAdicionais[simulacoesAdicionais.length - 1] : coletarDadosPdf();
     }
 
-    function partesDataConsolidacaoComPagamento(dados) {
-      if (!dados?.consolidacaoPG || !dados.pagamento || dados._etapaPagamento?.antes) return null;
-      return {
-        prefixo: `${dados.dataConsolidacao}, após o ingresso no valor de R$`,
-        valor: numeroParaMoeda(dados.pagamento.valor)
-      };
-    }
-
-    function textoDataConsolidacaoComPagamento(dados) {
-      const ingresso = partesDataConsolidacaoComPagamento(dados);
-      return ingresso ? `${ingresso.prefixo} ${ingresso.valor}` : String(dados?.dataConsolidacao || '');
-    }
-
     function registrarMetadadosPagamento(dados, data, valor, consolidadoAnterior, amortizadoReal, excedenteAutorizado, origem) {
       dados.consolidacaoPG = true;
       dados.pagamento = {
@@ -7032,26 +7003,42 @@
     function renderizarResumoPagamentos() {
       const tipo = getTipoDebitoSelecionado();
       const registros = tipo ? obterResumoPagamentos() : [];
-      const id = tipo === 'TCFA_ACUMULADO' ? 'resumoPagamentosAcumulado' : 'resumoPagamentosSimples';
-      document.querySelectorAll('[data-resumo-pagamentos]').forEach(painel => {
-        painel.hidden = painel.id !== id || !registros.length;
-        if (painel.hidden) painel.replaceChildren();
-      });
-      if (!registros.length) return;
-      const painel = document.getElementById(id);
-      if (!painel) return;
-      painel.innerHTML = `
-        <label class="barra-resumo-pagamentos no-print"><input type="checkbox" ${exibirResumoPagamentos ? 'checked' : ''}> Exibir resumo dos pagamentos</label>
-        ${exibirResumoPagamentos ? `<div class="rolagem-resumo-pagamentos"><table>
-          <caption>Resumo dos pagamentos</caption>
+      if (!registros.length) {
+        linhaResumoPagamentos?.remove();
+        linhaResumoPagamentos = null;
+        return;
+      }
+
+      const ultima = indiceUltimaConsolidacaoVisivel();
+      const acumulado = tipo === 'TCFA_ACUMULADO';
+      const corpo = ultima < 0
+        ? document.querySelector(acumulado ? '#tbodyConsolidacaoAcumulado' : '#corpoConsolidacaoPrincipalSimples .tabela-consolidacao > tbody')
+        : document.querySelector(`#corpoConsolidacaoAtualizacao${ultima} .tabela-atualizacao > tbody`);
+      const linhaData = Array.from(corpo?.rows || []).findLast(linha => linha.classList.contains('linha-topo'));
+      if (!linhaData) return;
+
+      if (!linhaResumoPagamentos) {
+        linhaResumoPagamentos = document.createElement('tr');
+        linhaResumoPagamentos.className = 'linha-resumo-pagamentos';
+        linhaResumoPagamentos.innerHTML = `
+          <td colspan="3">
+            <details class="resumo-pagamentos" open>
+              <summary class="barra-resumo-pagamentos">Resumo dos pagamentos</summary>
+              <div class="rolagem-resumo-pagamentos"></div>
+            </details>
+          </td>`;
+      }
+
+      linhaResumoPagamentos.querySelector('.rolagem-resumo-pagamentos').innerHTML = `
+        <table aria-label="Resumo dos pagamentos">
           <thead><tr>${colunasResumoPagamentos.map(coluna => `<th scope="col">${coluna}</th>`).join('')}</tr></thead>
           <tbody>${registros.map(item => `<tr>${valoresLinhaResumoPagamento(item)
             .map(valor => `<td>${escapeHtml(valor)}</td>`).join('')}</tr>`).join('')}</tbody>
           <tfoot><tr><th colspan="2" scope="row">Total</th>${valoresTotaisResumoPagamentos(registros).map(valor =>
             `<td>${valor}</td>`).join('')}</tr></tfoot>
         </table>
-        ${registros.some(item => item.encargos == null || item.correcaoMonetaria == null) ? `<small>${notaRubricasNaoDiscriminadas}</small>` : ''}
-        </div>` : ''}`;
+        ${registros.some(item => item.encargos == null || item.correcaoMonetaria == null) ? `<small>${notaRubricasNaoDiscriminadas}</small>` : ''}`;
+      if (linhaResumoPagamentos.previousElementSibling !== linhaData) linhaData.after(linhaResumoPagamentos);
     }
 
     function incluirPagamentosSelecionados() {
@@ -7092,6 +7079,7 @@
         grupo.registrosDaRelacao = [...(grupo.registrosDaRelacao || []), ...registros];
         grupo.valorFixoPagamento = roundMoneyValue(valorAnterior + somarValoresPagamento(registros));
         entrada.value = data;
+        atualizarModoIndicesPagamento(grupo, dadosPagamentoModal.data);
         quantia.value = numeroParaMoeda(grupo.valorFixoPagamento);
         for (const campo of [entrada, quantia]) {
           campo.readOnly = true;
@@ -7147,6 +7135,32 @@
       (seguinte || anterior)?.querySelector('[data-excluir-grupo-pagamento]').focus({preventScroll:true});
     }
 
+    function atualizarModoIndicesPagamento(grupo, dataConsolidacao) {
+      const data = grupo.querySelector('[data-data-pagamento]').value;
+      const mesmaData = data === dataConsolidacao;
+      grupo.querySelector('[data-indices-consolidacao]').hidden = !mesmaData;
+      for (const radio of grupo.querySelectorAll('input[name^="indicesPagamento"]')) {
+        radio.disabled = mesmaData;
+        radio.closest('label').hidden = mesmaData;
+      }
+
+      const usarMemoria = !mesmaData && grupo.querySelector('input[value="memoria"]').checked;
+      grupo.querySelector('[data-anexar-pagamento]').disabled = !usarMemoria;
+      grupo.querySelector('[data-painel-memoria-pagamento]').hidden = !usarMemoria;
+      grupo.querySelector('.taxas-pagamento').hidden = !usarMemoria || !grupo.memoria;
+      const status = grupo.querySelector('[role=status]');
+      if (mesmaData && grupo.leitura) {
+        grupo.leitura = null;
+        status.textContent = '';
+        status.classList.remove('ok');
+      }
+      if (grupo.memoria) {
+        const confere = grupo.memoria.dados.dataConsolidacao === data;
+        status.textContent = confere ? 'CARREGADO' : 'DATA DIFERENTE DA MEMÓRIA';
+        status.classList.toggle('ok', confere);
+      }
+    }
+
     function adicionarGrupoPagamento(focar = true) {
       const estado = dadosPagamentoModal;
       const lista = document.getElementById('gruposPagamento');
@@ -7165,6 +7179,7 @@
         </label>
         </div>
         <div class="modos-grupo-pagamento">
+          <label data-indices-consolidacao hidden><input type="radio" checked disabled> Usar índices da consolidação em tela</label>
           <label><input type="radio" name="indicesPagamento${grupoId}" value="automatico" checked> Calcular índices automaticamente</label>
           <label><input type="radio" name="indicesPagamento${grupoId}" value="memoria"> Usar índices de nova memória de cálculo</label>
         </div>
@@ -7177,13 +7192,14 @@
       const data = grupo.querySelector('[data-data-pagamento]');
       data.value = numero === 1 ? estado.data : '';
       prepararEdicaoParcialData(data);
+      const atualizarModo = () => atualizarModoIndicesPagamento(grupo, estado.data);
       data.addEventListener('input', () => {
         maskDateDdMmYyyyRealtime(data);
-        if (grupo.memoria) {
-          const confere = grupo.memoria.dados.dataConsolidacao === data.value;
-          status.textContent = confere ? 'CARREGADO' : 'DATA DIFERENTE DA MEMÓRIA';
-          status.classList.toggle('ok', confere);
-        }
+        atualizarModo();
+      });
+      data.addEventListener('blur', () => {
+        if (/^\d{2}\/\d{2}\/\d{2}$/.test(data.value)) ensureInputDate(data, () => {});
+        atualizarModo();
       });
       const valor = grupo.querySelector('[data-valor-pagamento]');
       valor.addEventListener('input', () => { valor.value = formatMoneyDigitsString(valor.value.replace(/\D/g, '')); });
@@ -7192,15 +7208,11 @@
       const status = grupo.querySelector('[role=status]');
       const taxas = grupo.querySelector('.taxas-pagamento');
       grupo.addEventListener('change', event => {
-        if (event.target.type !== 'radio') return;
-        const usarMemoria = event.target.value === 'memoria';
-        carregar.disabled = !usarMemoria;
-        grupo.querySelector('[data-painel-memoria-pagamento]').hidden = !usarMemoria;
-        taxas.hidden = !usarMemoria || !grupo.memoria;
+        if (event.target.type === 'radio') atualizarModo();
       });
       carregar.addEventListener('click', () => { arquivo.value = ''; arquivo.click(); });
       arquivo.addEventListener('change', async () => {
-        if (!arquivo.files[0]) return;
+        if (!arquivo.files[0] || carregar.disabled) return;
         grupo.memoria = null;
         taxas.hidden = true;
         status.textContent = 'CARREGANDO...';
@@ -7226,8 +7238,11 @@
           status.textContent = 'FALHA NO CARREGAMENTO';
           status.classList.remove('ok');
           document.getElementById('erroLancamentoPagamento').textContent = normalizarMensagemErro(erro, 'Não foi possível ler a memória.');
+        } finally {
+          if (grupo.leitura === leitura) grupo.leitura = null;
         }
       });
+      atualizarModo();
       atualizarNumeracaoDosPagamentos();
       if (focar) data.focus();
       return grupo;
@@ -7255,7 +7270,7 @@
           minima = data;
           const valor = grupo.valorFixoPagamento ?? moedaParaNumero(grupo.querySelector('[data-valor-pagamento]').value);
           if (!(valor > 0)) throw new Error('Informe um valor de pagamento maior que zero.');
-          const usarMemoria = grupo.querySelector('input[type=radio]:checked').value === 'memoria';
+          const usarMemoria = data !== estado.data && grupo.querySelector('input[value="memoria"]').checked;
           if (usarMemoria && grupo.memoria?.dados.dataConsolidacao !== data) {
             throw new Error('Carregue uma memória com data de consolidação igual à data do pagamento.');
           }
@@ -7938,19 +7953,18 @@
       return `<input class="campo-atualizacao-editavel ${classeTipo}" data-campo-consolidacao-atualizacao="1" data-atualizacao="${indice}" data-campo="${campoInfo.campo}" data-tipo="${campoInfo.tipo}" type="text" inputmode="${campoInfo.tipo === 'percentual' ? 'decimal' : 'numeric'}" autocomplete="off" value="${escapeHtml(valor)}">`;
     }
 
+    function htmlEdicaoValorPagamentoSimulado(dados, indice) {
+      if (!dados.consolidacaoPG || !dados.pagamento || dados._etapaPagamento?.antes ||
+          dados.pagamento.registrosDaRelacao?.length) return '';
+      return `
+        <label class="valor-pagamento-editavel no-print" title="Editar valor do pagamento">
+          Valor do pagamento (R$)
+          <input type="text" inputmode="numeric" autocomplete="off"
+            data-editar-valor-pagamento="${indice}" value="${escapeHtml(numeroParaMoeda(dados.pagamento.valor))}">
+        </label>`;
+    }
+
     function htmlDataConsolidacaoAtualizacao(dados, indice) {
-      const ingresso = partesDataConsolidacaoComPagamento(dados);
-      if (ingresso) {
-        const {prefixo, valor} = ingresso;
-        const editarValor = !dados.pagamento.registrosDaRelacao?.length && Number.isInteger(indice);
-        const valorExibido = editarValor ? `
-          <label class="valor-pagamento-editavel" title="Editar valor do pagamento">
-            <input type="text" inputmode="numeric" autocomplete="off" aria-label="Valor do pagamento"
-              data-editar-valor-pagamento="${indice}" value="${escapeHtml(valor)}">
-            <span aria-hidden="true">✎</span>
-          </label>` : `<span>${escapeHtml(valor)}</span>`;
-        return `<div class="data-pagamento-consolidacao"><span>${escapeHtml(prefixo)}</span>${valorExibido}</div>`;
-      }
       if (dados.consolidacaoPG || dados._etapaPagamento?.antes || indice === null) {
         return `<input class="campo-simulado-nao-editavel campo-data" style="width:100%;" value="${escapeHtml(dados.dataConsolidacao || '')}" readonly>`;
       }
@@ -9160,6 +9174,7 @@
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? htmlTabelaComposicaoDados(dados, editarEtapa ? idx : null) : ''}
           ${dados.tipoDebito === 'TCFA_ACUMULADO' ? '<div class="subtitulo-tabela">Consolidação do débito</div>' : ''}
           ${htmlTabelaConsolidacaoDados(dados, idx)}
+          ${htmlEdicaoValorPagamentoSimulado(dados, idx)}
           <button type="button" class="btn btn-primary btn-pdf-atualizacao" data-pdf-atualizacao="${idx}">Gerar PDF</button>
           <div class="limpar-flutuacao"></div>
           </div>
@@ -9300,7 +9315,7 @@
       const dados = simulacoesAdicionais[indice];
       if (!dados) return;
       const numero = 1 + simulacoesAdicionais.slice(0, indice + 1).filter(d => !d._etapaPagamento?.oculta).length;
-      const resumoPagamentos = exibirResumoPagamentos && indice === indiceUltimaConsolidacaoVisivel()
+      const resumoPagamentos = indice === indiceUltimaConsolidacaoVisivel()
         ? obterResumoPagamentos() : null;
       await gerarPdfDados({ ...dados, resumoPagamentos, tituloSecao: `Consolidação ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
     }
@@ -9349,11 +9364,8 @@
       const lista = document.getElementById('listaSelecaoPdfConsolidado');
       const simulacoes = structuredClone(obterTodasSimulacoesPdf());
       const resumoPagamentos = obterResumoPagamentos();
-      const exibirResumo = document.getElementById('exibirResumoPdfConsolidado');
-      document.getElementById('opcaoResumoPdfConsolidado').hidden = !resumoPagamentos.length;
-      exibirResumo.checked = resumoPagamentos.length > 0 && exibirResumoPagamentos;
       const estado = {
-        painel, simulacoes, resumoPagamentos, exibirResumo,
+        painel, simulacoes, resumoPagamentos,
         focoAnterior: document.activeElement, controlesBloqueados: new Set()
       };
       const bloquearControles = () => {
@@ -9370,7 +9382,7 @@
         marcar.type = 'checkbox';
         marcar.checked = true;
         marcar.value = String(indice);
-        rotulo.append(marcar, textoDataConsolidacaoComPagamento(dados) || 'Data não informada');
+        rotulo.append(marcar, dados.dataConsolidacao || 'Data não informada');
         return rotulo;
       }));
       document.getElementById('btnConfirmarSelecaoPdfConsolidado').disabled = false;
@@ -9399,11 +9411,13 @@
       const indices = [...estado.painel.querySelectorAll('.lista-selecao-pdf input:checked')].map(input => Number(input.value));
       if (!indices.length) return;
       const simulacoes = prepararSimulacoesSelecionadasPdf(
-        estado.simulacoes, indices, estado.exibirResumo.checked ? estado.resumoPagamentos : null
+        estado.simulacoes, indices, estado.resumoPagamentos
       );
       fecharSelecaoPdfConsolidado();
       try {
-        await gerarPdfDados({simulacoes}, 'consolidacao_debito_consolidado');
+        const numeroDebito = simulacoes.find(item => onlyDigits(item.numeroDebito))?.numeroDebito
+          || estado.simulacoes.find(item => onlyDigits(item.numeroDebito))?.numeroDebito;
+        await gerarPdfDados({simulacoes, numeroDebito}, 'Simulação_de_consolidação');
       } catch (erro) {
         showToast(normalizarMensagemErro(erro, 'Não foi possível gerar o PDF.'), 'error');
       }
@@ -9714,9 +9728,10 @@
 
       novaPagina();
 
+      const alturaResumo = 16;
+
       function desenharResumoPagamentosPdf(registros) {
         const larguras = [90, 86, 57, 75, 36, 36, 36, 42, tabelaLargura - 458];
-        const alturaResumo = 16;
         const incluirNota = registros.some(item => item.encargos == null || item.correcaoMonetaria == null);
 
         function desenharLinha(valores, cabecalho = false, total = false) {
@@ -9740,7 +9755,6 @@
           desenharLinha(colunasResumoPagamentos, true);
         }
 
-        garantirEspaco(alturaResumo * 3);
         desenharCabecalho();
         for (const [indice, item] of registros.entries()) {
           const linhasNecessarias = indice === registros.length - 1 ? (incluirNota ? 3 : 2) : 1;
@@ -9759,7 +9773,6 @@
           addText(notaRubricasNaoDiscriminadas, x0, y - 10, 8);
           y -= alturaResumo;
         }
-        y -= 10;
       }
 
       function desenharConsolidacaoPdf(dadosItem, indiceSimulacao, mostrarTituloSecao) {
@@ -9884,6 +9897,14 @@
           y -= 14;
         }
 
+        const resumoPagamentos = dadosItem.resumoPagamentos;
+        if (resumoPagamentos?.length) {
+          const alturaIdentificacao = alturaLinha * (dadosItem.numeroDebito ? 2 : 1);
+          const incluirNota = resumoPagamentos.some(item => item.encargos == null || item.correcaoMonetaria == null);
+          const linhasIniciais = resumoPagamentos.length === 1 ? (incluirNota ? 5 : 4) : 3;
+          garantirEspaco(alturaIdentificacao + 8 + alturaResumo * linhasIniciais);
+        }
+
         if (dadosItem.numeroDebito) {
           garantirEspaco(alturaLinha);
           celula(x0, y, colunas[0], alturaLinha, '0.88', 'Nº do débito:', { negrito: true });
@@ -9892,10 +9913,15 @@
         }
 
         garantirEspaco(alturaLinha);
-        const labelData = dadosItem.dataConsolidacao ? 'Consolidação do débito em:' : 'Consolidação do débito:';
-        celula(x0, y, colunas[0], alturaLinha, '0.88', labelData, { negrito: true });
-        celula(x0 + colunas[0], y, colunas[1] + colunas[2], alturaLinha, '0.97', textoDataConsolidacaoComPagamento(dadosItem), { alinhamento: 'left', tamanho: 8 });
+        celula(x0, y, colunas[0], alturaLinha, '0.88', 'Consolidação do débito em:', { negrito: true });
+        celula(x0 + colunas[0], y, colunas[1] + colunas[2], alturaLinha, '0.97', dadosItem.dataConsolidacao || '', { alinhamento: 'left', tamanho: 8 });
         y -= alturaLinha;
+
+        if (resumoPagamentos?.length) {
+          y -= 8;
+          desenharResumoPagamentosPdf(resumoPagamentos);
+          y -= 8;
+        }
 
         garantirEspaco(alturaLinha);
         celula(x0, y, colunas[0], alturaLinha, '0.97', 'Descrição', { negrito: true });
@@ -9994,12 +10020,6 @@
       const listaDadosPdf = Array.isArray(dados.simulacoes) && dados.simulacoes.length ? dados.simulacoes : [dados];
       const mostrarTitulosSecao = Array.isArray(dados.simulacoes) && dados.simulacoes.length > 1;
       listaDadosPdf.forEach((dadosItem, indiceSimulacao) => desenharConsolidacaoPdf(dadosItem, indiceSimulacao, mostrarTitulosSecao));
-      const resumoPagamentos = listaDadosPdf.at(-1).resumoPagamentos;
-      if (resumoPagamentos?.length) {
-        y -= 12;
-        desenharResumoPagamentosPdf(resumoPagamentos);
-      }
-
       const streamPaginas = paginas.map((pagina) => new Uint8Array(pagina));
       const partes = [];
       let tamanhoTotal = 0;
@@ -10108,7 +10128,7 @@
         return;
       }
       const dados = coletarDadosPdf();
-      if (exibirResumoPagamentos && indiceUltimaConsolidacaoVisivel() < 0) dados.resumoPagamentos = obterResumoPagamentos();
+      if (indiceUltimaConsolidacaoVisivel() < 0) dados.resumoPagamentos = obterResumoPagamentos();
       const imagensCabecalho = await carregarImagensCabecalhoPDF();
       const pdf = construirPdfConsolidacao(dados, imagensCabecalho);
       const blob = new Blob([pdf], { type: 'application/pdf' });
@@ -10152,13 +10172,6 @@
     document.addEventListener('DOMContentLoaded', () => {
       configurarSelecaoPdfConsolidado();
       document.addEventListener('keydown', avancarComEnter);
-      document.addEventListener('change', event => {
-        if (!event.target.matches('[data-resumo-pagamentos] input[type="checkbox"]')) return;
-        const painel = event.target.closest('[data-resumo-pagamentos]');
-        exibirResumoPagamentos = event.target.checked;
-        renderizarResumoPagamentos();
-        painel.querySelector('input')?.focus();
-      });
       document.addEventListener('focusin', event => {
         const el = event.target;
         if (el instanceof HTMLInputElement && el.closest('#areaTabelaSimples, #areaTcfaAcumulado') && !el.closest('.bloco-atualizacao')) {
