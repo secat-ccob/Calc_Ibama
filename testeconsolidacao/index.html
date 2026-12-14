@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_128 -->
+  <!-- Versão: simulador_consolidacao_debito_v_131 -->
 
   <style>
     :root {
@@ -6486,6 +6486,7 @@
         excedenteAutorizado,
         fatorImputacao: consolidadoAnterior > 0 ? Math.min(1, valor / consolidadoAnterior) : 0,
         valorAmortizado: roundMoneyValue(amortizadoReal),
+        desconto: Math.max(0, reducaoRubricaPagamento(origem, dados, '(-)Desconto')),
         correcaoMonetaria: roundMoneyValue(reducaoRubricaPagamento(origem, dados, '(+)Correção Monetária')
           - reducaoRubricaPagamento(origem, dados, '(-)Amortização da Correção Monetária')),
         multa: reducaoRubricaPagamento(origem, dados, '(+)Multa'),
@@ -6933,9 +6934,9 @@
     }
 
     const colunasResumoPagamentos = [
-      'Número do pagamento', 'Data do pagamento', 'Valor pago (R$)', 'Correção monetária', 'Multa', 'Juros', 'Selic', 'Encargos', 'Amortização'
+      'Nº do pagamento', 'Data do pagamento', 'GRU', 'Desconto', 'Valor pago (R$)', 'Correção', 'Multa', 'Juros', 'Selic', 'Encargos', 'Amortização'
     ];
-    const camposMonetariosResumo = ['valor', 'correcaoMonetaria', 'multa', 'juros', 'selic', 'encargos', 'amortizacao'];
+    const camposMonetariosResumo = ['gru', 'desconto', 'valor', 'correcaoMonetaria', 'multa', 'juros', 'selic', 'encargos', 'amortizacao'];
     const notaRubricasNaoDiscriminadas = 'Apenas os valores discriminados na memória ou que puderam ser calculados e confirmados automaticamente são mostrados no resumo dos pagamentos.';
 
     function chaveNumeroPagamento(numero) {
@@ -6955,37 +6956,85 @@
       const data = String.raw`\d{2}/\d{2}/\d{4}`;
       const dinheiro = String.raw`-?[\d.]+,\d{2}`;
       const rubrica = `(${dinheiro}|[–—-])`;
-      const valorRubrica = texto => /^[-–—]$/.test(texto) ? null : moedaParaNumero(texto);
-      const linhaPagamento = new RegExp(
+      const valorRubrica = texto => !texto || /^[-–—]$/.test(texto) ? null : moedaParaNumero(texto);
+      const camposPadrao = ['multa', 'juros', 'selic', 'amortizacao'];
+      const camposPorRotulo = {
+        DESCONTO: 'desconto', CORRECAO: 'correcaoMonetaria', MULTA: 'multa', JUROS: 'juros',
+        ENCARGOS: 'encargos', SELIC: 'selic', AMORTIZACAO: 'amortizacao'
+      };
+      const regexPagamento = campos => new RegExp(
         String.raw`^(.+?)\s+\d+\s+(?:${data}|[–—-])\s+(${data})\s+(?:R\$\s*)?(${dinheiro})\s+`
-        + Array(4).fill(rubrica).join(String.raw`\s+`)
-        + String.raw`\s+(\d+)(?:\s|$)`
+        + campos.map(() => rubrica).join(String.raw`\s+`)
+        + String.raw`\s+(\d+)(?:\s+(?:R\$\s*)?${rubrica}(?:\s+(?:${data}|[–—-]))?)?(?:\s+(.*)|$)`
       );
+      let campos = camposPadrao;
+      let linhaPagamento = regexPagamento(campos);
       let noResumo = false;
       for (const {text} of modelo.linhas || []) {
         const linha = normalizarLinhaTextoPDF(text);
         const normalizada = normalizarTextoBusca(linha);
-        if (/^RESUMO\s*-\s*PAGAMENTO\s*\/\s*PARCELAMENTO/.test(normalizada)) noResumo = true;
-        else if (/^(?:TOTAL\b|(?:ANEXO\s*-\s*)?COMPOSICAO DO DEBITO|CONSOLIDACAO (?:DO DEBITO|EM))/.test(normalizada)) noResumo = false;
+        if (/^RESUMO\s*-\s*PAGAMENTO\s*\/\s*PARCELAMENTO/.test(normalizada)) {
+          noResumo = true;
+          campos = camposPadrao;
+          linhaPagamento = regexPagamento(campos);
+        } else if (/^(?:TOTAL\b|(?:ANEXO\s*-\s*)?COMPOSICAO DO DEBITO|CONSOLIDACAO (?:DO DEBITO|EM))/.test(normalizada)) {
+          noResumo = false;
+        }
         if (!noResumo) continue;
+        const cabecalho = normalizada.match(/\bDATA\s+VALOR\s+(.*?\bAMORTIZACAO)\b/);
+        if (cabecalho) {
+          const rotulos = cabecalho[1].match(/\b(?:DESCONTO|CORRECAO|MULTA|JUROS|ENCARGOS|SELIC|AMORTIZACAO)\b/g);
+          campos = rotulos.map(rotulo => camposPorRotulo[rotulo]);
+          linhaPagamento = regexPagamento(campos);
+          continue;
+        }
         const resultado = linha.match(linhaPagamento);
         if (!resultado) continue;
-        const [, tipoPagamento, dataPagamento, pago, multa, juros, selic, amortizacao, numero] = resultado;
+        const [, tipoPagamento, dataPagamento, pago, ...colunas] = resultado;
         const valor = moedaParaNumero(pago);
         if (!parseDataPtBr(dataPagamento) || !(valor > 0)) continue;
-        registros.push({numero, tipoPagamento, data: dataPagamento, valor,
-          multa: valorRubrica(multa), juros: valorRubrica(juros),
-          selic: valorRubrica(selic), amortizacao: valorRubrica(amortizacao)});
+        const rubricas = Object.fromEntries(campos.map((campo, indice) => [campo, valorRubrica(colunas[indice])]));
+        const [numero, gru, status] = colunas.slice(campos.length);
+        registros.push({numero, tipoPagamento, data: dataPagamento, valor, gru: valorRubrica(gru),
+          desconto: 0, ...rubricas, amortizado: /^AMORTIZADO\b/.test(normalizarTextoBusca(status))});
       }
+
       const pagamentos = unirRegistrosPagamento(registros);
-      return modelo.detectedType === 'TCFA_ACUMULADO'
+      const conferidos = modelo.detectedType === 'TCFA_ACUMULADO'
         ? reconstituirRubricasTcfaAcumulado(modelo.linhas, pagamentos) : pagamentos;
+      return conferidos.map(item => completarRubricasPagamentoImportado(item, modelo.detectedType));
+    }
+
+    function completarRubricasPagamentoImportado(item, tipoDebito) {
+      if (!item.amortizado || normalizarTextoBusca(item.tipoPagamento) !== 'NAO PARCELADO') return item;
+      if (item.correcaoMonetaria != null && item.encargos != null) return item;
+
+      const valores = [item.valor, item.desconto, item.amortizacao, item.multa, item.juros, item.selic];
+      if (valores.some(valor => !Number.isFinite(valor) || valor < 0)) return item;
+
+      const saldo = roundMoneyValue(item.valor + item.desconto - item.amortizacao - item.multa - item.juros - item.selic);
+      if (saldo < 0) return item;
+      if (item.encargos != null && item.encargos >= 0 && item.encargos <= saldo) {
+        return {...item, correcaoMonetaria: roundMoneyValue(saldo - item.encargos)};
+      }
+      if (item.correcaoMonetaria != null && item.correcaoMonetaria >= 0 && item.correcaoMonetaria <= saldo) {
+        const encargos = roundMoneyValue(saldo - item.correcaoMonetaria);
+        const candidatos = [0, 10, 20].filter(taxa => taxa === 0
+          ? encargos === 0
+          : Math.abs(Math.round(encargos * 100) - Math.round(item.valor * 100 * taxa / (100 + taxa))) <= 10);
+        return candidatos.length === 1 ? {...item, encargos} : item;
+      }
+      if (item.correcaoMonetaria == null && item.encargos == null && saldo === 0 &&
+          ['AI', 'TCFA_SIMPLES'].includes(tipoDebito)) {
+        return {...item, correcaoMonetaria: 0, encargos: 0};
+      }
+      return item;
     }
 
     function reconstituirRubricasTcfaAcumulado(linhas, pagamentos) {
       if (!pagamentos.length || pagamentos.some(item =>
         normalizarTextoBusca(item.tipoPagamento) !== 'NAO PARCELADO' ||
-        !Number.isFinite(item.amortizacao) || item.amortizacao < 0)) return pagamentos;
+        item.desconto !== 0 || !Number.isFinite(item.amortizacao) || item.amortizacao < 0)) return pagamentos;
 
       const emCentavos = valor => Math.round(valor * 100);
       const principal = extrairValorPorLinha(linhas, /^Valor Principal\b/i);
@@ -7043,7 +7092,7 @@
           correcao += Math.round(saldoAnterior * componente.percentual / 100)
             - Math.round(componente.saldo * componente.percentual / 100);
         }
-        if (!correcaoConferivel) continue;
+        if (!correcaoConferivel || item.correcaoMonetaria != null || item.encargos != null) continue;
         const rubricas = conciliarRubricasPagamento(item, correcao, emCentavos);
         if (rubricas) rubricasReconstituidas.set(item, rubricas);
       }
@@ -7107,7 +7156,8 @@
       const rubricas = {
         multa: pagamento.multa, juros: pagamento.juros, selic: pagamento.selic,
         encargos: pagamento.encargos, correcaoMonetaria: pagamento.correcaoMonetaria,
-        amortizacao: roundMoneyValue(pagamento.valorAmortizado - pagamento.correcaoMonetaria)
+        desconto: pagamento.desconto ?? 0,
+        amortizacao: roundMoneyValue(pagamento.valorAmortizado - pagamento.correcaoMonetaria + (pagamento.desconto ?? 0))
       };
       let acumulado = 0;
       return registros.map(item => {
@@ -9793,6 +9843,11 @@
         addText('MINISTÉRIO DO MEIO AMBIENTE - MMA', margem, alturaPagina - 36, 8.7, 'center', larguraPagina - 2 * margem, true);
         addText('INSTITUTO BRASILEIRO DO MEIO AMBIENTE E DOS RECURSOS NATURAIS RENOVÁVEIS - IBAMA', margem, alturaPagina - 49, 8.2, 'center', larguraPagina - 2 * margem, true);
 
+        if (!tituloDocumento) {
+          y = yLogo - 12;
+          return;
+        }
+
         const alturaTitulo = 26;
         const yTitulo = alturaPagina - 110;
         cmd('0.12 0.31 0.47 rg\n');
@@ -9807,7 +9862,7 @@
       function novaPagina() {
         conteudo = [];
         paginas.push(conteudo);
-        desenharCabecalhoInstitucional('Simulação de consolidação do débito');
+        desenharCabecalhoInstitucional(paginas.length === 1 ? 'Simulação de consolidação do débito' : '');
       }
 
       function garantirEspaco(alturaNecessaria = alturaLinha) {
@@ -9878,17 +9933,20 @@
       const alturaResumo = 16;
 
       function desenharResumoPagamentosPdf(registros, incluirNota) {
-        const larguras = [90, 86, 57, 75, 36, 36, 36, 42, tabelaLargura - 458];
+        const larguras = [71, 76, 45, 45, 60, 41, 31, 31, 31, 39, tabelaLargura - 470];
 
         function desenharLinha(valores, cabecalho = false, total = false) {
           const largurasDaLinha = total ? [larguras[0] + larguras[1], ...larguras.slice(2)] : larguras;
           let x = x0;
           valores.forEach((valor, i) => {
             const largura = largurasDaLinha[i];
+            const tamanho = cabecalho ? 7.5 : 8;
+            const negrito = cabecalho || total;
+            const larguraTexto = estimarLarguraTextoPDF(String(valor), tamanho, negrito);
             celula(x, y, largura, alturaResumo, cabecalho || total ? '0.88' : '0.97', valor, {
               alinhamento: total && i === 0 ? 'right' : 'center',
-              tamanho: cabecalho ? 7.5 : 8,
-              negrito: cabecalho || total
+              tamanho: larguraTexto > largura - 6 ? tamanho * (largura - 6) / larguraTexto : tamanho,
+              negrito
             });
             x += largura;
           });
