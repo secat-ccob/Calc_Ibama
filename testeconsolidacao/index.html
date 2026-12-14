@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_135 -->
+  <!-- Versão: simulador_consolidacao_debito_v_137 -->
 
   <style>
     :root {
@@ -6958,10 +6958,7 @@
     ];
     const tituloDistribuicaoPagamentos = 'Distribuição dos pagamentos';
     const numeroColunasIdentificacaoPagamento = 5;
-    const largurasColunasResumoPagamentos = [71, 76, 45, 45, 60, 41, 31, 31, 31, 39, 41.28];
-    const larguraTotalResumoPagamentos = largurasColunasResumoPagamentos.reduce((soma, largura) => soma + largura, 0);
-    const larguraIdentificacaoPagamento = largurasColunasResumoPagamentos.slice(0, numeroColunasIdentificacaoPagamento)
-      .reduce((soma, largura) => soma + largura, 0);
+    const largurasPreferidasResumoPdf = [71, 76, 45, 45, 60, 41, 31, 31, 31, 39, 41.28];
     const camposMonetariosResumo = ['gru', 'desconto', 'valor', 'correcaoMonetaria', 'multa', 'juros', 'selic', 'encargos', 'amortizacao'];
     const notaRubricasNaoDiscriminadas = 'Apenas os valores discriminados na memória ou que puderam ser calculados e confirmados automaticamente são mostrados no resumo dos pagamentos.';
 
@@ -7200,10 +7197,6 @@
       const simulados = simulacoesAdicionais.flatMap(dados => dados.pagamento ? registrosPagamentoSimulado(dados.pagamento) : []);
       return unirRegistrosPagamento(simulados, pagamentosMemoriaPrincipal, ...simulacoesAdicionais.map(dados => dados.pagamentosMemoria))
         .sort((a, b) => compararDatasPtBr(a.data, b.data));
-    }
-
-    function indiceUltimaConsolidacaoVisivel() {
-      return simulacoesAdicionais.findLastIndex(dados => !dados._etapaPagamento?.oculta);
     }
 
     function resumoPagamentosTemValoresAusentes(registros) {
@@ -9574,8 +9567,7 @@
       const dados = simulacoesAdicionais[indice];
       if (!dados) return;
       const numero = 1 + simulacoesAdicionais.slice(0, indice + 1).filter(d => !d._etapaPagamento?.oculta).length;
-      const resumoPagamentos = indice === indiceUltimaConsolidacaoVisivel()
-        ? obterResumoPagamentos() : null;
+      const resumoPagamentos = obterResumoPagamentos();
       await gerarPdfDados({ ...dados, resumoPagamentos, tituloSecao: `Atualização ${String(numero).padStart(2, '0')}`, _mostrarTituloSecao: true }, 'consolidacao_debito');
     }
 
@@ -9586,13 +9578,12 @@
     }
 
     function prepararSimulacoesSelecionadasPdf(simulacoes, indices, resumoPagamentos) {
-      const selecionadas = indices.map((indice, posicao) => ({
+      return indices.map((indice, posicao) => ({
         ...simulacoes[indice],
+        resumoPagamentos,
         tituloSecao: `Atualização ${String(posicao + 1).padStart(2, '0')}`,
         _mostrarTituloSecao: true
       }));
-      if (selecionadas.length) selecionadas.at(-1).resumoPagamentos = resumoPagamentos;
-      return selecionadas;
     }
 
     function acaoVisualDuranteSelecaoPdf(elemento) {
@@ -9992,46 +9983,129 @@
 
       novaPagina();
 
-      const alturaResumo = 16;
+      const alturaMinimaResumo = 16;
+      const fonteMinimaResumo = 7;
+      const margemCelulaResumo = 2;
 
-      function desenharResumoPagamentosPdf(registros, incluirNota) {
-        const larguras = largurasColunasResumoPagamentos.map(largura => largura * tabelaLargura / larguraTotalResumoPagamentos);
-        const larguraIdentificacao = larguraIdentificacaoPagamento * tabelaLargura / larguraTotalResumoPagamentos;
+      function definirLargurasResumoPdf(valores, totais) {
+        const medirColunas = fonteMinima => colunasResumoPagamentos.map((rotulo, indice) => {
+          const maiorLargura = Math.max(
+            estimarLarguraTextoPDF(rotulo, fonteMinima ? fonteMinimaResumo : 7.5, true),
+            estimarLarguraTextoPDF(totais[indice - 2], fonteMinima ? fonteMinimaResumo : 8, true)
+          );
+          return valores.reduce((largura, linha) =>
+            Math.max(largura, estimarLarguraTextoPDF(linha[indice], fonteMinima ? fonteMinimaResumo : 8)), maiorLargura)
+            + 2 * margemCelulaResumo;
+        });
+        const somar = larguras => larguras.reduce((soma, largura) => soma + largura, 0);
+        const distribuir = (base, pesos) => {
+          const espaco = tabelaLargura - somar(base);
+          const pesoTotal = somar(pesos);
+          return pesoTotal > 0
+            ? base.map((largura, indice) => largura + espaco * pesos[indice] / pesoTotal)
+            : base;
+        };
 
-        function desenharLinha(valores, cabecalho = false, total = false) {
-          const largurasDaLinha = total ? [larguras[0] + larguras[1], ...larguras.slice(2)] : larguras;
+        const largurasNaturais = medirColunas(false);
+        if (somar(largurasNaturais) <= tabelaLargura) {
+          return distribuir(largurasNaturais, largurasNaturais.map((largura, indice) =>
+            Math.max(0, largurasPreferidasResumoPdf[indice] - largura)));
+        }
+
+        const largurasFonteMinima = medirColunas(true);
+        if (somar(largurasFonteMinima) <= tabelaLargura) {
+          return distribuir(largurasFonteMinima, largurasNaturais.map((largura, indice) => largura - largurasFonteMinima[indice]));
+        }
+
+        // Quando a fonte mínima ainda não cabe, divide o espaço sem que um único valor longo ocupe toda a tabela.
+        const base = largurasFonteMinima.map(largura => Math.min(32, largura));
+        const pesos = largurasFonteMinima.map((largura, indice) =>
+          Math.min(largura, 2 * largurasPreferidasResumoPdf[indice]) - base[indice]);
+        return distribuir(base, pesos);
+      }
+
+      function quebrarTextoResumoPdf(texto, largura, tamanho, negrito) {
+        const cabe = valor => estimarLarguraTextoPDF(valor, tamanho, negrito) <= largura;
+        const linhas = [];
+        let linha = '';
+        for (const palavra of texto.split(/\s+/)) {
+          if (cabe(linha ? `${linha} ${palavra}` : palavra)) {
+            linha = linha ? `${linha} ${palavra}` : palavra;
+            continue;
+          }
+          if (linha) linhas.push(linha);
+          linha = '';
+          for (const caractere of palavra) {
+            if (linha && !cabe(linha + caractere)) {
+              linhas.push(linha);
+              linha = '';
+            }
+            linha += caractere;
+          }
+        }
+        if (linha || !linhas.length) linhas.push(linha);
+        return linhas;
+      }
+
+      function prepararLinhaResumoPdf(valores, larguras, {tamanho, negrito, cinza}) {
+        const celulas = valores.map((valor, indice) => {
+          const texto = String(valor);
+          const largura = larguras[indice];
+          const larguraUtil = largura - 2 * margemCelulaResumo;
+          const larguraNatural = estimarLarguraTextoPDF(texto, tamanho, negrito);
+          const fonte = larguraNatural <= larguraUtil ? tamanho
+            : Math.max(fonteMinimaResumo, Math.floor(tamanho * larguraUtil / larguraNatural * 100) / 100);
+          const linhas = quebrarTextoResumoPdf(texto, larguraUtil, fonte, negrito);
+          return {largura, fonte, linhas};
+        });
+        const altura = Math.max(alturaMinimaResumo, ...celulas.map(({fonte, linhas}) =>
+          linhas.length * (fonte + 2) + 4));
+        return {celulas, altura, negrito, cinza};
+      }
+
+      function prepararResumoPagamentosPdf(registros) {
+        const valores = registros.map(valoresLinhaResumoPagamento);
+        const totais = valoresTotaisResumoPagamentos(registros);
+        const larguras = definirLargurasResumoPdf(valores, totais);
+        const larguraIdentificacao = larguras.slice(0, numeroColunasIdentificacaoPagamento)
+          .reduce((soma, largura) => soma + largura, 0);
+        const grupos = prepararLinhaResumoPdf(['Resumo dos pagamentos', tituloDistribuicaoPagamentos],
+          [larguraIdentificacao, tabelaLargura - larguraIdentificacao], {tamanho:8, negrito:true, cinza:'0.84'});
+        const cabecalho = prepararLinhaResumoPdf(colunasResumoPagamentos, larguras, {tamanho:7.5, negrito:true, cinza:'0.85'});
+        const linhas = valores.map(linha => prepararLinhaResumoPdf(linha, larguras, {tamanho:8, negrito:false, cinza:'0.97'}));
+        const total = prepararLinhaResumoPdf(['Total', ...totais], [larguras[0] + larguras[1], ...larguras.slice(2)],
+          {tamanho:8, negrito:true, cinza:'0.85'});
+        const alturaNota = resumoPagamentosTemValoresAusentes(registros) ? alturaMinimaResumo : 0;
+        const alturaFinal = total.altura + alturaNota;
+        const alturaInicial = grupos.altura + cabecalho.altura + linhas[0].altura + (linhas.length === 1 ? alturaFinal : 0);
+        return {grupos, cabecalho, linhas, total, alturaNota, alturaFinal, alturaInicial};
+      }
+
+      function desenharResumoPagamentosPdf(resumo) {
+        function desenharLinha(linha, total = false) {
           let x = x0;
-          valores.forEach((valor, i) => {
-            const largura = largurasDaLinha[i];
-            const tamanho = cabecalho ? 7.5 : 8;
-            const negrito = cabecalho || total;
-            const larguraTexto = estimarLarguraTextoPDF(String(valor), tamanho, negrito);
-            celula(x, y, largura, alturaResumo, cabecalho || total ? '0.85' : '0.97', valor, {
-              alinhamento: total && i === 0 ? 'right' : 'center',
-              tamanho: larguraTexto > largura - 6 ? tamanho * (largura - 6) / larguraTexto : tamanho,
-              negrito
-            });
+          linha.celulas.forEach(({largura, fonte, linhas}, indice) => {
+            celula(x, y, largura, linha.altura, linha.cinza, '');
+            const passo = fonte + 2;
+            const alturaTexto = fonte + (linhas.length - 1) * passo;
+            const baseline = y - (linha.altura - alturaTexto) / 2 - fonte + 2.4;
+            linhas.forEach((texto, posicao) => addText(texto, x + margemCelulaResumo, baseline - posicao * passo,
+              fonte, total && indice === 0 ? 'right' : 'center', largura - 2 * margemCelulaResumo, linha.negrito));
             x += largura;
           });
-          y -= alturaResumo;
+          y -= linha.altura;
         }
 
-        const estiloGrupo = {alinhamento: 'center', negrito: true};
-        celula(x0, y, larguraIdentificacao, alturaResumo, '0.84', 'Resumo dos pagamentos', estiloGrupo);
-        celula(x0 + larguraIdentificacao, y, tabelaLargura - larguraIdentificacao, alturaResumo, '0.84',
-          tituloDistribuicaoPagamentos, estiloGrupo);
-        y -= alturaResumo;
-        desenharLinha(colunasResumoPagamentos, true);
-
-        for (const [indice, item] of registros.entries()) {
-          const linhasNecessarias = indice === registros.length - 1 ? (incluirNota ? 3 : 2) : 1;
-          garantirEspaco(alturaResumo * linhasNecessarias);
-          desenharLinha(valoresLinhaResumoPagamento(item));
+        desenharLinha(resumo.grupos);
+        desenharLinha(resumo.cabecalho);
+        for (const [indice, linha] of resumo.linhas.entries()) {
+          garantirEspaco(linha.altura + (indice === resumo.linhas.length - 1 ? resumo.alturaFinal : 0));
+          desenharLinha(linha);
         }
-        desenharLinha(['Total', ...valoresTotaisResumoPagamentos(registros)], false, true);
-        if (incluirNota) {
+        desenharLinha(resumo.total, true);
+        if (resumo.alturaNota) {
           addText(notaRubricasNaoDiscriminadas, x0, y - 10, 7.3);
-          y -= alturaResumo;
+          y -= resumo.alturaNota;
         }
       }
 
@@ -10137,33 +10211,33 @@
           y -= 14;
         }
 
-        const resumoPagamentos = dadosItem.resumoPagamentos;
-        const incluirNota = resumoPagamentosTemValoresAusentes(resumoPagamentos || []);
-        if (resumoPagamentos?.length) {
-          const alturaIdentificacao = alturaLinha * (dadosItem.numeroDebito ? 2 : 1);
-          const linhasIniciais = resumoPagamentos.length === 1 ? (incluirNota ? 5 : 4) : 3;
-          garantirEspaco(alturaIdentificacao + 8 + alturaResumo * linhasIniciais);
-        }
+        const resumoPdf = dadosItem.resumoPagamentos?.length ? prepararResumoPagamentosPdf(dadosItem.resumoPagamentos) : null;
+        const alturaDadosDebito = alturaLinha * (dadosItem.numeroDebito ? 4 : 3);
+        garantirEspaco(alturaDadosDebito + (resumoPdf ? 8 + resumoPdf.alturaInicial : 0));
 
-        if (dadosItem.numeroDebito) {
-          garantirEspaco(alturaLinha);
-          celula(x0, y, colunas[0], alturaLinha, '0.88', 'Nº do débito:', { negrito: true });
-          celula(x0 + colunas[0], y, colunas[1] + colunas[2], alturaLinha, '0.97', dadosItem.numeroDebito, { alinhamento: 'left' });
-          y -= alturaLinha;
-        }
-
-        garantirEspaco(alturaLinha);
-        celula(x0, y, colunas[0], alturaLinha, '0.88', 'Consolidação do débito em:', { negrito: true });
-        celula(x0 + colunas[0], y, colunas[1] + colunas[2], alturaLinha, '0.97', dadosItem.dataConsolidacao || '', { alinhamento: 'left', tamanho: 8 });
+        const estiloTituloTabela = {negrito: true, alinhamento: 'center', tamanho: 8};
+        celula(x0, y, tabelaLargura, alturaLinha, '0.85', 'Dados do débito', estiloTituloTabela);
         y -= alturaLinha;
 
-        if (resumoPagamentos?.length) {
+        const linhaDadosDebito = (rotulo, valor, opcoes = {}) => {
+          celula(x0, y, colunas[0], alturaLinha, '0.88', rotulo, {negrito: true});
+          celula(x0 + colunas[0], y, colunas[1] + colunas[2], alturaLinha, '0.97', valor, {alinhamento: 'left', ...opcoes});
+          y -= alturaLinha;
+        };
+        linhaDadosDebito('Tipo do débito:', tipoDebitoLabel(dadosItem.tipoDebito));
+        if (dadosItem.numeroDebito) linhaDadosDebito('Nº do débito:', dadosItem.numeroDebito);
+        linhaDadosDebito('Consolidação do débito em:', dadosItem.dataConsolidacao || '', {tamanho: 10, negrito: true});
+
+        if (resumoPdf) {
           y -= 8;
-          desenharResumoPagamentosPdf(resumoPagamentos, incluirNota);
+          desenharResumoPagamentosPdf(resumoPdf);
           y -= 8;
         }
 
-        garantirEspaco(alturaLinha);
+        const linhasPdf = dadosItem.linhas || [];
+        garantirEspaco(alturaLinha * (linhasPdf.length ? 3 : 2));
+        celula(x0, y, tabelaLargura, alturaLinha, '0.85', 'Consolidação do débito', estiloTituloTabela);
+        y -= alturaLinha;
         celula(x0, y, colunas[0], alturaLinha, '0.85', 'Descrição', { negrito: true });
         celula(x0 + colunas[0], y, colunas[1], alturaLinha, '0.85', 'Percentual', { negrito: true, alinhamento: 'center' });
         celula(x0 + colunas[0] + colunas[1], y, colunas[2], alturaLinha, '0.85', 'Valores', { negrito: true, alinhamento: 'right' });
@@ -10220,7 +10294,6 @@
           y -= alturaGrupo;
         }
 
-        const linhasPdf = dadosItem.linhas || [];
         for (let indiceLinha = 0; indiceLinha < linhasPdf.length; indiceLinha++) {
           const linha = linhasPdf[indiceLinha];
           const descricaoNormalizada = normalizarTextoBusca(linha?.descricao || '');
@@ -10366,7 +10439,7 @@
         return;
       }
       const dados = coletarDadosPdf();
-      if (indiceUltimaConsolidacaoVisivel() < 0) dados.resumoPagamentos = obterResumoPagamentos();
+      dados.resumoPagamentos = obterResumoPagamentos();
       const imagensCabecalho = await carregarImagensCabecalhoPDF();
       const pdf = construirPdfConsolidacao(dados, imagensCabecalho);
       const blob = new Blob([pdf], { type: 'application/pdf' });
