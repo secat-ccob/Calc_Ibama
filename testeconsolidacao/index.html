@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_127 -->
+  <!-- Versão: simulador_consolidacao_debito_v_128 -->
 
   <style>
     :root {
@@ -6957,7 +6957,7 @@
       const rubrica = `(${dinheiro}|[–—-])`;
       const valorRubrica = texto => /^[-–—]$/.test(texto) ? null : moedaParaNumero(texto);
       const linhaPagamento = new RegExp(
-        String.raw`^.+?\s+\d+\s+(?:${data}|[–—-])\s+(${data})\s+(?:R\$\s*)?(${dinheiro})\s+`
+        String.raw`^(.+?)\s+\d+\s+(?:${data}|[–—-])\s+(${data})\s+(?:R\$\s*)?(${dinheiro})\s+`
         + Array(4).fill(rubrica).join(String.raw`\s+`)
         + String.raw`\s+(\d+)(?:\s|$)`
       );
@@ -6970,14 +6970,113 @@
         if (!noResumo) continue;
         const resultado = linha.match(linhaPagamento);
         if (!resultado) continue;
-        const [, dataPagamento, pago, multa, juros, selic, amortizacao, numero] = resultado;
+        const [, tipoPagamento, dataPagamento, pago, multa, juros, selic, amortizacao, numero] = resultado;
         const valor = moedaParaNumero(pago);
         if (!parseDataPtBr(dataPagamento) || !(valor > 0)) continue;
-        registros.push({numero, data: dataPagamento, valor,
+        registros.push({numero, tipoPagamento, data: dataPagamento, valor,
           multa: valorRubrica(multa), juros: valorRubrica(juros),
           selic: valorRubrica(selic), amortizacao: valorRubrica(amortizacao)});
       }
-      return unirRegistrosPagamento(registros);
+      const pagamentos = unirRegistrosPagamento(registros);
+      return modelo.detectedType === 'TCFA_ACUMULADO'
+        ? reconstituirRubricasTcfaAcumulado(modelo.linhas, pagamentos) : pagamentos;
+    }
+
+    function reconstituirRubricasTcfaAcumulado(linhas, pagamentos) {
+      if (!pagamentos.length || pagamentos.some(item =>
+        normalizarTextoBusca(item.tipoPagamento) !== 'NAO PARCELADO' ||
+        !Number.isFinite(item.amortizacao) || item.amortizacao < 0)) return pagamentos;
+
+      const emCentavos = valor => Math.round(valor * 100);
+      const principal = extrairValorPorLinha(linhas, /^Valor Principal\b/i);
+      const amortizacao = extrairValorPorLinha(linhas, /\(-\)\s*Somatório da amortização/i);
+      const desconto = extrairValorPorLinha(linhas, /\(-\)\s*Desconto/i);
+      const compensacao = extrairValorPorLinha(linhas, /\(-\)\s*Compensação Estadual/i);
+      const dataConsolidacao = parseDataPtBr(extrairDataConsolidacao(linhas));
+      if (!(principal > 0) || !dataConsolidacao || desconto || compensacao ||
+          emCentavos(somarValoresPagamento(pagamentos, 'amortizacao')) !== emCentavos(amortizacao)) return pagamentos;
+
+      const componentes = [];
+      for (const {text} of linhas) {
+        const linha = parseLinhaComposicaoAcumulado(text);
+        if (!linha) continue;
+        const tokens = limparTextoPDF(text).split(/\s+/);
+        const vencimento = parseDataPtBr(linha.vencimento);
+        if (tokens.length < 19 || !/^\d\/[1-9]\d{3}$/.test(linha.trimestreAno) || !vencimento ||
+            !/^(?:\d+(?:[,.]\d+)?|,\d+)$/.test(tokens[7]) ||
+            linha.valorOriginal <= 0 || linha.saldo < 0 || linha.saldo > linha.valorOriginal ||
+            linha.compensacaoRegular || linha.compensacaoManual) return pagamentos;
+        componentes.push({
+          debito: linha.debito, vencimento, percentual: linha.correcaoPct,
+          saldo: emCentavos(linha.valorOriginal), saldoInformado: emCentavos(linha.saldo)
+        });
+      }
+      if (new Set(componentes.map(item => item.debito)).size !== componentes.length ||
+          componentes.reduce((soma, item) => soma + item.saldo, 0) !== emCentavos(principal)) return pagamentos;
+
+      const linhaCorrecao = primeiraLinhaQueContem(linhas, /\(\+\)\s*Correção Monetária/i);
+      const fimCorrecao = parseDataPtBr(extrairPeriodoPorLinha([{text: linhaCorrecao}], /Correção Monetária/i).fim);
+      componentes.sort((a, b) => a.vencimento - b.vencimento);
+      const pagamentosOrdenados = [...pagamentos].sort((a, b) => compararDatasPtBr(a.data, b.data));
+      const rubricasReconstituidas = new Map();
+      let indiceComponente = 0;
+
+      // Reconstitui o principal pela ordem dos vencimentos. Os pagamentos do mesmo dia
+      // seguem a ordem da memória. A composição final precisa confirmar a distribuição.
+      for (const item of pagamentosOrdenados) {
+        const dataPagamento = parseDataPtBr(item.data);
+        if (dataPagamento > dataConsolidacao) return pagamentos;
+        let restante = emCentavos(item.amortizacao);
+        let correcao = 0;
+        let correcaoConferivel = restante > 0;
+        while (restante > 0) {
+          const componente = componentes[indiceComponente];
+          if (!componente || componente.vencimento > dataPagamento) return pagamentos;
+          const saldoAnterior = componente.saldo;
+          const aplicado = Math.min(restante, saldoAnterior);
+          componente.saldo -= aplicado;
+          restante -= aplicado;
+          if (!componente.saldo) indiceComponente++;
+          if (componente.percentual > 0 && (!fimCorrecao || fimCorrecao > dataPagamento)) {
+            correcaoConferivel = false;
+          }
+          correcao += Math.round(saldoAnterior * componente.percentual / 100)
+            - Math.round(componente.saldo * componente.percentual / 100);
+        }
+        if (!correcaoConferivel) continue;
+        const rubricas = conciliarRubricasPagamento(item, correcao, emCentavos);
+        if (rubricas) rubricasReconstituidas.set(item, rubricas);
+      }
+
+      if (componentes.some(item => item.saldo !== item.saldoInformado)) return pagamentos;
+      return pagamentos.map(item => rubricasReconstituidas.has(item)
+        ? {...item, ...rubricasReconstituidas.get(item)} : item);
+    }
+
+    function conciliarRubricasPagamento(item, correcao, emCentavos) {
+      const valoresConhecidos = [item.amortizacao, item.multa, item.juros, item.selic];
+      if (valoresConhecidos.some(valor => !Number.isFinite(valor) || valor < 0)) return null;
+
+      const pago = emCentavos(item.valor);
+      const naoDiscriminado = pago - valoresConhecidos.reduce((soma, valor) => soma + emCentavos(valor), 0);
+      if (naoDiscriminado < 0) return null;
+
+      const candidatos = [0, 10, 20].map(taxa => ({
+        taxa, encargos: Math.round(pago * taxa / (100 + taxa))
+      })).filter(({encargos}) => Math.abs(naoDiscriminado - encargos - correcao) <= 10);
+      if (candidatos.length !== 1) return null;
+
+      const {taxa, encargos} = candidatos[0];
+      const diferenca = naoDiscriminado - encargos - correcao;
+      // Mantém os encargos da taxa identificada e ajusta a correção, preservando
+      // o zero quando a composição não tem correção. Nesse caso, ajusta os encargos.
+      if (!diferenca || (correcao > 0 && correcao + diferenca >= 0)) {
+        return {correcaoMonetaria: (correcao + diferenca) / 100, encargos: encargos / 100};
+      }
+      if (taxa > 0 && encargos + diferenca >= 0) {
+        return {correcaoMonetaria: correcao / 100, encargos: (encargos + diferenca) / 100};
+      }
+      return null;
     }
 
     function reducaoRubricaPagamento(origem, destino, rotulo) {
