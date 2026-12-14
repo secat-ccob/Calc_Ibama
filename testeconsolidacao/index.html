@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_137 -->
+  <!-- Versão: simulador_consolidacao_debito_v_138 -->
 
   <style>
     :root {
@@ -7189,7 +7189,7 @@
         const depois = acumulado / pagamento.valor;
         const rateio = Object.fromEntries(Object.entries(rubricas).map(([campo, valor]) =>
           [campo, roundMoneyValue(roundMoneyValue(valor * depois) - roundMoneyValue(valor * antes))]));
-        return {...item, ...rateio};
+        return {...item, ...rateio, gru: roundMoneyValue(item.valor + rateio.desconto)};
       });
     }
 
@@ -9424,9 +9424,10 @@
             </div>
           </div>
           ${secao('Dados do débito', htmlTabelaDadosDebito(dados, idx))}
+          ${htmlEdicaoValorPagamentoSimulado(dados, idx)}
           ${secao('Resumo dos pagamentos', '<div class="rolagem-resumo-pagamentos"></div>', true)}
           ${composicao ? secao('Composição do débito', composicao) : ''}
-          ${secao('Consolidação do débito', htmlTabelaConsolidacaoDados(dados, idx) + htmlEdicaoValorPagamentoSimulado(dados, idx))}
+          ${secao('Consolidação do débito', htmlTabelaConsolidacaoDados(dados, idx))}
           <button type="button" class="btn btn-primary btn-pdf-atualizacao" data-pdf-atualizacao="${idx}">Gerar PDF</button>
           <div class="limpar-flutuacao"></div>
           </div>
