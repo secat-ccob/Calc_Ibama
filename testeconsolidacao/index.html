@@ -6,7 +6,7 @@
   <title>Simulador de consolidação - CALC-IBAMA</title>
   <link rel="icon" type="image/png" href="/Calc_Ibama/assets/img/favicon.png">
 
-  <!-- Versão: simulador_consolidacao_debito_v_132 -->
+  <!-- Versão: simulador_consolidacao_debito_v_134 -->
 
   <style>
     :root {
@@ -2070,10 +2070,10 @@
                 </colgroup>
                 <thead>
                   <tr class="linha-grupo-composicao">
-                    <th rowspan="2">Débito</th>
-                    <th rowspan="2">Trim.</th>
-                    <th rowspan="2">Venc.</th>
-                    <th rowspan="2">Valor<br>Original</th>
+                    <th aria-hidden="true"></th>
+                    <th aria-hidden="true"></th>
+                    <th aria-hidden="true"></th>
+                    <th aria-hidden="true"></th>
                     <th colspan="2">Compensação</th>
                     <th colspan="2">
                       <select id="modoCorrecaoAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da correção monetária no TCFA acumulado">
@@ -2082,7 +2082,7 @@
                         <option value="manual">Correção Monetária (manual)</option>
                       </select>
                     </th>
-                    <th rowspan="2">Saldo<br>Atualizado</th>
+                    <th aria-hidden="true"></th>
                     <th colspan="2">
                       <select id="modoMultaAcumulado" class="select-modo-composicao" aria-label="Modo de cálculo da multa no TCFA acumulado">
                         <option value="sicafi">Multa (sicafi)</option>
@@ -2099,13 +2099,18 @@
                       </select>
                     </th>
                     <th colspan="2">Encargo Legal</th>
-                    <th rowspan="2">Valor<br>Consolidado</th>
+                    <th aria-hidden="true"></th>
                   </tr>
                   <tr class="linha-subgrupo-composicao">
+                    <th>Débito</th>
+                    <th>Trim.</th>
+                    <th>Venc.</th>
+                    <th>Valor<br>Original</th>
                     <th>Regular</th>
                     <th>Manual</th>
                     <th>% IPCA</th>
                     <th>Valor<br>IPCA</th>
+                    <th>Saldo<br>Atualizado</th>
                     <th><span class="simbolo-percentual">%</span></th>
                     <th>Valor</th>
                     <th><span class="simbolo-percentual">%</span></th>
@@ -2114,6 +2119,7 @@
                     <th>Valor</th>
                     <th><span class="simbolo-percentual">%</span></th>
                     <th>Valor</th>
+                    <th>Valor<br>Consolidado</th>
                   </tr>
                 </thead>
                 <tbody id="tbodyComposicaoAcumulado"></tbody>
@@ -8306,8 +8312,18 @@
         <div class="tabela-wrapper"><table class="tabela-composicao-acumulado" aria-label="Composição do débito acumulado">
           ${colgroup}
           <thead>
-            <tr class="linha-grupo-composicao"><th rowspan="2">Débito</th><th rowspan="2">Trim.</th><th rowspan="2">Venc.</th><th rowspan="2">Valor<br>Original</th><th colspan="2">Compensação</th><th colspan="2">${cabecalhoCorrecao}</th><th rowspan="2">Saldo<br>Atualizado</th><th colspan="2">${cabecalhoMulta}</th><th colspan="2">Juros</th><th colspan="2">${cabecalhoSelic}</th><th colspan="2">Encargo Legal</th><th rowspan="2">Valor<br>Consolidado</th></tr>
-            <tr class="linha-subgrupo-composicao"><th>Regular</th><th>Manual</th><th>% IPCA</th><th>Valor<br>IPCA</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th></tr>
+            <tr class="linha-grupo-composicao">
+              <th aria-hidden="true"></th><th aria-hidden="true"></th><th aria-hidden="true"></th><th aria-hidden="true"></th>
+              <th colspan="2">Compensação</th><th colspan="2">${cabecalhoCorrecao}</th><th aria-hidden="true"></th>
+              <th colspan="2">${cabecalhoMulta}</th><th colspan="2">Juros</th><th colspan="2">${cabecalhoSelic}</th>
+              <th colspan="2">Encargo Legal</th><th aria-hidden="true"></th>
+            </tr>
+            <tr class="linha-subgrupo-composicao">
+              <th>Débito</th><th>Trim.</th><th>Venc.</th><th>Valor<br>Original</th>
+              <th>Regular</th><th>Manual</th><th>% IPCA</th><th>Valor<br>IPCA</th><th>Saldo<br>Atualizado</th>
+              <th>%</th><th>Valor</th><th>%</th><th>Valor</th><th>%</th><th>Valor</th>
+              <th>%</th><th>Valor</th><th>Valor<br>Consolidado</th>
+            </tr>
           </thead>
           <tbody>${linhas}${linhaTotal}</tbody>
         </table></div>`;
@@ -9977,27 +9993,17 @@
           y -= alturaResumo;
         }
 
-        function desenharCabecalho() {
-          const estiloGrupo = {alinhamento: 'center', negrito: true};
-          celula(x0, y, larguraIdentificacao, alturaResumo, '0.84', 'Resumo dos pagamentos', estiloGrupo);
-          celula(x0 + larguraIdentificacao, y, tabelaLargura - larguraIdentificacao, alturaResumo, '0.84',
-            tituloDistribuicaoPagamentos, estiloGrupo);
-          y -= alturaResumo;
-          desenharLinha(colunasResumoPagamentos, true);
-        }
+        const estiloGrupo = {alinhamento: 'center', negrito: true};
+        celula(x0, y, larguraIdentificacao, alturaResumo, '0.84', 'Resumo dos pagamentos', estiloGrupo);
+        celula(x0 + larguraIdentificacao, y, tabelaLargura - larguraIdentificacao, alturaResumo, '0.84',
+          tituloDistribuicaoPagamentos, estiloGrupo);
+        y -= alturaResumo;
+        desenharLinha(colunasResumoPagamentos, true);
 
-        desenharCabecalho();
         for (const [indice, item] of registros.entries()) {
           const linhasNecessarias = indice === registros.length - 1 ? (incluirNota ? 3 : 2) : 1;
-          if (y - alturaResumo * linhasNecessarias < margemInferior) {
-            novaPagina();
-            desenharCabecalho();
-          }
+          garantirEspaco(alturaResumo * linhasNecessarias);
           desenharLinha(valoresLinhaResumoPagamento(item));
-        }
-        if (y - alturaResumo * (incluirNota ? 2 : 1) < margemInferior) {
-          novaPagina();
-          desenharCabecalho();
         }
         desenharLinha(['Total', ...valoresTotaisResumoPagamentos(registros)], false, true);
         if (incluirNota) {
@@ -10051,48 +10057,28 @@
 
             const yTopoCabecalho = y;
             const ySubCabecalho = yTopoCabecalho - alturaGrupoCabC;
-            const opcoesRotuloFixo = { negrito: true, alinhamento: 'center', tamanho: 4.2, padding: 1 };
             const opcoesGrupo = { negrito: true, alinhamento: 'center', tamanho: 4.8, padding: 1 };
             const opcoesSubgrupo = { negrito: true, alinhamento: 'center', tamanho: 4.2, padding: 1 };
 
             [
-              [0, 'Débito'],
-              [1, 'Trim.'],
-              [2, 'Venc.'],
-              [3, 'Valor\nOriginal'],
-              [8, 'Saldo\nAtual.'],
-              [17, 'Valor\nConsol.']
-            ].forEach(([indice, rotulo]) => {
-              celula(xColunaComposicao(indice), yTopoCabecalho, colsC[indice], alturaCabC, '0.88', rotulo, opcoesRotuloFixo);
-            });
-
-            [
+              [0, 1, ''], [1, 1, ''], [2, 1, ''], [3, 1, ''],
               [4, 2, 'Compensação'],
               [6, 2, 'Correção\nMonetária'],
+              [8, 1, ''],
               [9, 2, 'Multa'],
               [11, 2, 'Juros'],
               [13, 2, 'SELIC'],
-              [15, 2, 'Encargo\nLegal']
+              [15, 2, 'Encargo\nLegal'],
+              [17, 1, '']
             ].forEach(([inicio, quantidade, rotulo]) => {
               celula(xColunaComposicao(inicio), yTopoCabecalho, larguraColunasComposicao(inicio, quantidade), alturaGrupoCabC, '0.88', rotulo, opcoesGrupo);
             });
 
-            const subgrupos = [
-              [4, 'Regular'],
-              [5, 'Manual'],
-              [6, '% IPCA'],
-              [7, 'Valor\nIPCA'],
-              [9, '%'],
-              [10, 'Valor'],
-              [11, '%'],
-              [12, 'Valor'],
-              [13, '%'],
-              [14, 'Valor'],
-              [15, '%'],
-              [16, 'Valor']
-            ];
-
-            subgrupos.forEach(([indice, rotulo]) => {
+            [
+              'Débito', 'Trim.', 'Venc.', 'Valor\nOriginal',
+              'Regular', 'Manual', '% IPCA', 'Valor\nIPCA', 'Saldo\nAtual.',
+              '%', 'Valor', '%', 'Valor', '%', 'Valor', '%', 'Valor', 'Valor\nConsol.'
+            ].forEach((rotulo, indice) => {
               celula(xColunaComposicao(indice), ySubCabecalho, colsC[indice], alturaSubCabC, '0.88', rotulo, opcoesSubgrupo);
             });
 
@@ -10267,10 +10253,10 @@
         adicionarBytes(criarAsciiBytes(s));
       }
 
-      function adicionarObjeto(numero, bytesObjeto) {
+      function adicionarObjeto(numero, ...trechos) {
         offsets[numero] = tamanhoTotal;
         adicionarAscii(`${numero} 0 obj\n`);
-        adicionarBytes(bytesObjeto);
+        trechos.forEach(adicionarBytes);
         adicionarAscii('\nendobj\n');
       }
 
@@ -10305,11 +10291,9 @@
       }
 
       streamPaginas.forEach((stream, i) => {
-        const objStream = [];
-        objStream.push(...criarAsciiBytes(`<< /Length ${stream.length} >>\nstream\n`));
-        objStream.push(...stream);
-        objStream.push(...criarAsciiBytes('\nendstream'));
-        adicionarObjeto(primeiroObjetoConteudo + i, objStream);
+        adicionarObjeto(primeiroObjetoConteudo + i,
+          criarAsciiBytes(`<< /Length ${stream.length} >>\nstream\n`),
+          stream, criarAsciiBytes('\nendstream'));
       });
 
       adicionarObjeto(objetoFonteNormal, criarAsciiBytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'));
